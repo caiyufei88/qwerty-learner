@@ -7,19 +7,22 @@ import style from './index.module.css'
 import { initialWordState } from './type'
 import type { WordState } from './type'
 import Tooltip from '@/components/Tooltip'
-import type { WordPronunciationIconRef } from '@/components/WordPronunciationIcon'
+import type { PronunciationFollowUp, WordPronunciationIconRef } from '@/components/WordPronunciationIcon'
 import { WordPronunciationIcon } from '@/components/WordPronunciationIcon'
 import { EXPLICIT_SPACE } from '@/constants'
 import useKeySounds from '@/hooks/useKeySounds'
+import { recordDailyWord } from '@/pages/Typing/components/DailyPlan/progress'
 import { isRepeatSpacePending } from '@/pages/Typing/repeatSpace'
 import { TypingContext, TypingStateActionType } from '@/pages/Typing/store'
 import {
   currentChapterAtom,
   currentDictInfoAtom,
+  fontSizeConfigAtom,
   isIgnoreCaseAtom,
   isShowAnswerOnHoverAtom,
   isTextSelectableAtom,
   pronunciationIsOpenAtom,
+  typingDelayMsAtom,
   wordDictationConfigAtom,
 } from '@/store'
 import type { Word } from '@/typings'
@@ -32,27 +35,39 @@ import { useImmer } from 'use-immer'
 
 const vowelLetters = ['A', 'E', 'I', 'O', 'U']
 
-export default function WordComponent({ word, onFinish }: { word: Word; onFinish: () => void }) {
+export default function WordComponent({
+  word,
+  onFinish,
+  pronunciationFollowUp,
+}: {
+  word: Word
+  onFinish: () => void
+  pronunciationFollowUp?: PronunciationFollowUp
+}) {
   // eslint-disable-next-line  @typescript-eslint/no-non-null-assertion
   const { state, dispatch } = useContext(TypingContext)!
   const [wordState, setWordState] = useImmer<WordState>(structuredClone(initialWordState))
 
   const wordDictationConfig = useAtomValue(wordDictationConfigAtom)
+  const { foreignFont } = useAtomValue(fontSizeConfigAtom)
   const isTextSelectable = useAtomValue(isTextSelectableAtom)
   const isIgnoreCase = useAtomValue(isIgnoreCaseAtom)
+  const typingDelayMs = useAtomValue(typingDelayMsAtom)
   const isShowAnswerOnHover = useAtomValue(isShowAnswerOnHoverAtom)
   const saveWordRecord = useSaveWordRecord()
   // const wordLogUploader = useMixPanelWordLogUploader(state)
   const [playKeySound, playBeepSound, playHintSound] = useKeySounds()
   const pronunciationIsOpen = useAtomValue(pronunciationIsOpenAtom)
   const [isHoveringWord, setIsHoveringWord] = useState(false)
-  const currentLanguage = useAtomValue(currentDictInfoAtom).language
-  const currentLanguageCategory = useAtomValue(currentDictInfoAtom).languageCategory
+  const { id: bookId, language: currentLanguage, languageCategory: currentLanguageCategory } = useAtomValue(currentDictInfoAtom)
   const currentChapter = useAtomValue(currentChapterAtom)
 
   const [showTipAlert, setShowTipAlert] = useState(false)
   const [showImeTip, setShowImeTip] = useState(false)
   const imeTipTimerRef = useRef<number>()
+  const completedWordRef = useRef<Word>()
+  const dictationEligible = useRef(true)
+  const wrongDictationRecorded = useRef(false)
   // These languages are typed in Latin or ASCII. A CJK IME character is noise
   // unless the word itself asks for that character. Chinese and Japanese answers are not in this set.
   const guardImeNoise = currentLanguage === 'en' || currentLanguage === 'de' || currentLanguage === 'romaji' || currentLanguage === 'code'
@@ -67,8 +82,6 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
     return () => window.clearTimeout(imeTipTimerRef.current)
   }, [])
   const wordPronunciationIconRef = useRef<WordPronunciationIconRef>(null)
-  const saveWordRecordRef = useRef(saveWordRecord)
-  saveWordRecordRef.current = saveWordRecord
   const pendingRecordRef = useRef({
     word: word.name,
     wrongCount: 0,
@@ -76,17 +89,17 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
     letterMistake: {} as WordState['letterMistake'],
     saved: false,
   })
-  const savePendingRecord = () => {
+  const savePendingRecord = useCallback(() => {
     const pending = pendingRecordRef.current
     if (pending.saved || pending.wrongCount <= 0) return
     pending.saved = true
-    saveWordRecordRef.current({
+    void saveWordRecord({
       word: pending.word,
       wrongCount: pending.wrongCount,
       letterTimeArray: pending.letterTimeArray.slice(),
       letterMistake: structuredClone(pending.letterMistake),
     })
-  }
+  }, [saveWordRecord])
 
   useEffect(() => {
     const pending = pendingRecordRef.current
@@ -110,20 +123,18 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
     }
   })
 
-  useEffect(() => {
-    return () => {
-      savePendingRecord()
-    }
-  }, [state.chapterData.index, word.name])
+  useEffect(() => savePendingRecord, [savePendingRecord, state.chapterData.index, word.name])
 
   useEffect(() => {
     // Skipping the last word finishes the chapter without changing its name.
     if (!state.isFinished) return
     savePendingRecord()
-  }, [state.isFinished])
+  }, [savePendingRecord, state.isFinished])
 
   useEffect(() => {
     // run only when word changes
+    dictationEligible.current = true
+    wrongDictationRecorded.current = false
     let headword = ''
     try {
       headword = word.name.replace(new RegExp(' ', 'g'), EXPLICIT_SPACE)
@@ -145,31 +156,24 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
     (updateAction: WordUpdateAction) => {
       switch (updateAction.type) {
         case 'add':
-          // The key that restarted the chapter is not the first letter.
-          if (updateAction.value === ' ' && isRepeatSpacePending()) {
-            updateAction.event.preventDefault()
-            return
-          }
-
-          if (wordState.hasWrong) return
-
           if (updateAction.value === ' ') {
             updateAction.event.preventDefault()
-            setWordState((state) => {
-              state.inputWord = state.inputWord + EXPLICIT_SPACE
-            })
-          } else {
-            setWordState((state) => {
-              state.inputWord = state.inputWord + updateAction.value
-            })
+            // The key that restarted the chapter is not the first letter.
+            if (isRepeatSpacePending()) return
           }
+
+          if (wordState.hasWrong || wordState.isFinished) return
+
+          setWordState((state) => {
+            state.inputWord += updateAction.value === ' ' ? EXPLICIT_SPACE : updateAction.value
+          })
           break
 
         default:
           console.warn('unknown update type', updateAction)
       }
     },
-    [wordState.hasWrong, setWordState],
+    [wordState.hasWrong, wordState.isFinished, setWordState],
   )
 
   const handleUpdateInput = useCallback(
@@ -197,9 +201,13 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
     [guardImeNoise, isIgnoreCase, showImeTipForAWhile, updateInput, wordState.displayWord, wordState.inputWord.length],
   )
 
-  const handleHoverWord = useCallback((checked: boolean) => {
-    setIsHoveringWord(checked)
-  }, [])
+  const handleHoverWord = useCallback(
+    (checked: boolean) => {
+      if (checked && state.isTyping && wordDictationConfig.isOpen && isShowAnswerOnHover) dictationEligible.current = false
+      setIsHoveringWord(checked)
+    },
+    [isShowAnswerOnHover, state.isTyping, wordDictationConfig.isOpen],
+  )
 
   useHotkeys(
     'tab',
@@ -207,7 +215,7 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
       handleHoverWord(true)
     },
     { enableOnFormTags: true, preventDefault: true },
-    [],
+    [handleHoverWord],
   )
 
   useHotkeys(
@@ -216,7 +224,7 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
       handleHoverWord(false)
     },
     { enableOnFormTags: true, keyup: true, preventDefault: true },
-    [],
+    [handleHoverWord],
   )
   useHotkeys(
     'ctrl+j',
@@ -268,7 +276,7 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
      * 目前不影响生产环境，猜测是因为开发环境下 react 会两次调用 useEffect 从而展示了这个 warning
      * 但这终究是一个 bug，需要修复
      */
-    if (wordState.hasWrong || inputLength === 0 || wordState.displayWord.length === 0) {
+    if (wordState.hasWrong || wordState.isFinished || inputLength === 0 || wordState.displayWord.length === 0) {
       return
     }
 
@@ -279,6 +287,8 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
       isEqual = isIgnoreCase ? inputChar.toLowerCase() === correctChar.toLowerCase() : inputChar === correctChar
     }
 
+    if (!wordDictationConfig.isOpen || (isShowAnswerOnHover && isHoveringWord)) dictationEligible.current = false
+    const isDictating = wordDictationConfig.isOpen && dictationEligible.current
     if (isEqual) {
       // 输入正确时
       setWordState((state) => {
@@ -288,6 +298,9 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
 
       if (inputLength >= wordState.displayWord.length) {
         // 完成输入时
+        completedWordRef.current = word
+        const mode = !wordDictationConfig.isOpen ? 'reading' : isDictating ? 'dictation' : undefined
+        void recordDailyWord(word.name, bookId, mode).catch(console.error)
         setWordState((state) => {
           state.letterStates[inputLength - 1] = 'correct'
           state.isFinished = true
@@ -303,6 +316,10 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
 
       dispatch({ type: TypingStateActionType.REPORT_CORRECT_WORD })
     } else {
+      if (isDictating && !wrongDictationRecorded.current) {
+        wrongDictationRecorded.current = true
+        void recordDailyWord(word.name, bookId, 'dictation', false).catch(console.error)
+      }
       // 出错时
       playBeepSound()
       setWordState((state) => {
@@ -359,26 +376,66 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
         letterMistake: wordState.letterMistake,
       })
     }
-    onFinish()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wordState.isFinished])
 
   useEffect(() => {
-    if (wordState.wrongCount >= 4) {
+    if (!wordState.isFinished || completedWordRef.current !== word || !state.isTyping) return
+
+    if (typingDelayMs === 0) {
+      onFinish()
+      return
+    }
+
+    const timer = window.setTimeout(onFinish, typingDelayMs)
+    return () => window.clearTimeout(timer)
+  }, [onFinish, state.isTyping, typingDelayMs, word, wordState.isFinished])
+
+  useEffect(() => {
+    if (wordState.wrongCount >= (wordDictationConfig.isOpen ? 1 : 4)) {
       dispatch({ type: TypingStateActionType.SET_IS_SKIP, payload: true })
     }
-  }, [wordState.wrongCount, dispatch])
+  }, [wordState.wrongCount, wordDictationConfig.isOpen, dispatch])
+
+  const letterCount = wordState.displayWord.length
+  const enteredCount = wordState.letterStates.filter((letterState) => letterState === 'correct').length
+  const inputProgress = letterCount ? (enteredCount / letterCount) * 100 : 0
 
   return (
     <>
       <InputHandler updateInput={handleUpdateInput} onImeText={showImeTipForAWhile} />
       <div
         lang={currentLanguageCategory !== 'code' ? currentLanguageCategory : 'en'}
-        className="flex flex-col items-center justify-center pb-1 pt-4"
+        className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)] items-center gap-y-5 pt-6"
       >
-        {['romaji', 'hapin'].includes(currentLanguage) && word.notation && <Notation notation={word.notation} />}
         <div
-          className={`tooltip-info relative w-fit bg-transparent p-0 leading-normal shadow-none dark:bg-transparent ${
+          role="group"
+          aria-label="单词输入"
+          className={`col-start-2 min-w-0 break-all font-mono leading-tight tracking-[0.18em] ${
+            wordState.hasWrong ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'
+          }`}
+          style={{ fontSize: foreignFont * 0.9 }}
+        >
+          <span className="whitespace-pre-wrap">{wordState.inputWord.replaceAll(EXPLICIT_SPACE, ' ')}</span>
+          <span aria-hidden="true" className="inline-block h-[.95em] w-px bg-current align-[-.08em]" />
+        </div>
+        <div
+          role="progressbar"
+          aria-label="当前单词输入进度"
+          aria-valuenow={enteredCount}
+          aria-valuemax={letterCount || undefined}
+          aria-valuetext={`${enteredCount} / ${letterCount}`}
+          className="col-span-full h-1 w-full max-w-md justify-self-center overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700"
+        >
+          <div className="h-full rounded-full bg-[#597ac2] dark:bg-blue-400" style={{ width: `${inputProgress}%` }} />
+        </div>
+        {['romaji', 'hapin'].includes(currentLanguage) && word.notation && (
+          <div className="col-span-full justify-self-center">
+            <Notation notation={word.notation} />
+          </div>
+        )}
+        <div
+          className={`tooltip-info relative col-start-2 flex min-w-0 items-center gap-2 bg-transparent p-0 leading-normal shadow-none dark:bg-transparent sm:gap-6 ${
             wordDictationConfig.isOpen ? 'tooltip' : ''
           }`}
           data-tip="按 Tab 快捷键显示完整单词"
@@ -386,19 +443,22 @@ export default function WordComponent({ word, onFinish }: { word: Word; onFinish
           <div
             onMouseEnter={() => handleHoverWord(true)}
             onMouseLeave={() => handleHoverWord(false)}
-            className={`flex items-center ${isTextSelectable && 'select-all'} justify-center ${wordState.hasWrong ? style.wrong : ''}`}
+            className={`flex min-w-0 flex-wrap items-center tracking-[0.12em] ${isTextSelectable && 'select-all'} ${
+              wordState.hasWrong ? style.wrong : ''
+            }`}
           >
             {wordState.displayWord.split('').map((t, index) => {
               return <Letter key={`${index}-${t}`} letter={t} visible={getLetterVisible(index)} state={wordState.letterStates[index]} />
             })}
           </div>
           {pronunciationIsOpen && (
-            <div className="absolute -right-12 top-1/2 h-9 w-9 -translate-y-1/2 transform ">
+            <div className="h-8 w-8 shrink-0">
               <Tooltip content={`快捷键${CTRL} + J`}>
                 <WordPronunciationIcon
                   word={word}
                   lang={currentLanguage}
                   autoPlay={state.isTyping}
+                  followUp={pronunciationFollowUp}
                   ref={wordPronunciationIconRef}
                   className="h-full w-full"
                 />

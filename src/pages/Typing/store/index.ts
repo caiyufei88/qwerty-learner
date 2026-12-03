@@ -8,6 +8,7 @@ import { createContext } from 'react'
 
 export const initialState: TypingState = {
   chapterData: {
+    attemptId: '',
     words: [],
     index: 0,
     wordCount: 0,
@@ -93,6 +94,7 @@ export const typingReducer = (state: TypingState, action: TypingStateAction) => 
   switch (action.type) {
     case TypingStateActionType.SETUP_CHAPTER: {
       const newState = structuredClone(initialState)
+      newState.chapterData.attemptId = crypto.randomUUID()
       const words = action.payload.shouldShuffle ? shuffle(action.payload.words) : action.payload.words
       let initialIndex = action.payload.initialIndex ?? 0
       if (initialIndex >= words.length) {
@@ -180,6 +182,7 @@ export const typingReducer = (state: TypingState, action: TypingStateAction) => 
     }
     case TypingStateActionType.REPEAT_CHAPTER: {
       const newState = structuredClone(initialState)
+      newState.chapterData.attemptId = crypto.randomUUID()
       newState.chapterData.userInputLogs = state.chapterData.words.map((_, index) => ({ ...structuredClone(initialUserInputLog), index }))
       newState.isTyping = true
       newState.chapterData.words = action.shouldShuffle ? shuffle(state.chapterData.words) : state.chapterData.words

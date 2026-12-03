@@ -1,10 +1,15 @@
+import AuthPage from './components/Auth'
 import Loading from './components/Loading'
 import './index.css'
 import { ErrorBook } from './pages/ErrorBook'
 import { FriendLinks } from './pages/FriendLinks'
+import ImportWordsPage from './pages/Gallery-N/ImportWords'
 import MobilePage from './pages/Mobile'
 import TypingPage from './pages/Typing'
+import WordPlanPage from './pages/Typing/components/DailyPlan'
+import PetPage from './pages/Typing/components/DailyPlan/PetPage'
 import { isOpenDarkModeAtom } from '@/store'
+import { AuthProvider, useAuth } from '@/store/auth'
 import { Analytics } from '@vercel/analytics/react'
 import 'animate.css'
 import { useAtomValue } from 'jotai'
@@ -28,6 +33,7 @@ if (process.env.NODE_ENV === 'production') {
 
 function Root() {
   const darkMode = useAtomValue(isOpenDarkModeAtom)
+  const { user } = useAuth()
   useEffect(() => {
     darkMode ? document.documentElement.classList.add('dark') : document.documentElement.classList.remove('dark')
   }, [darkMode])
@@ -49,21 +55,29 @@ function Root() {
     <React.StrictMode>
       <BrowserRouter basename={REACT_APP_DEPLOY_ENV === 'pages' ? '/qwerty-learner' : ''}>
         <Suspense fallback={<Loading />}>
-          <Routes>
-            {isMobile ? (
-              <Route path="/*" element={<Navigate to="/mobile" replace />} />
-            ) : (
-              <>
-                <Route index element={<TypingPage />} />
-                <Route path="/gallery" element={<GalleryPage />} />
-                <Route path="/analysis" element={<AnalysisPage />} />
-                <Route path="/error-book" element={<ErrorBook />} />
-                <Route path="/friend-links" element={<FriendLinks />} />
-                <Route path="/*" element={<Navigate to="/" />} />
-              </>
-            )}
-            <Route path="/mobile" element={isMobile ? <MobilePage /> : <Navigate to="/" replace />} />
-          </Routes>
+          {user ? (
+            <Routes>
+              {isMobile ? (
+                <Route path="/*" element={<Navigate to="/mobile" replace />} />
+              ) : (
+                <>
+                  <Route path="/" element={<TypingPage />}>
+                    <Route path="word-plan" element={<WordPlanPage />} />
+                    <Route path="my-pet" element={<PetPage />} />
+                  </Route>
+                  <Route path="/gallery" element={<GalleryPage />} />
+                  <Route path="/import-words" element={<ImportWordsPage />} />
+                  <Route path="/analysis" element={<AnalysisPage />} />
+                  <Route path="/error-book" element={<ErrorBook />} />
+                  <Route path="/friend-links" element={<FriendLinks />} />
+                  <Route path="/*" element={<Navigate to="/" />} />
+                </>
+              )}
+              <Route path="/mobile" element={isMobile ? <MobilePage /> : <Navigate to="/" replace />} />
+            </Routes>
+          ) : (
+            <AuthPage />
+          )}
         </Suspense>
       </BrowserRouter>
       <Analytics />
@@ -73,4 +87,9 @@ function Root() {
 
 const container = document.getElementById('root')
 
-container && createRoot(container).render(<Root />)
+container &&
+  createRoot(container).render(
+    <AuthProvider>
+      <Root />
+    </AuthProvider>,
+  )

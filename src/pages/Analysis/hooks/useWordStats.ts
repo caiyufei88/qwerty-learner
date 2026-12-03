@@ -2,12 +2,9 @@ import { db } from '@/utils/db'
 import type { IWordRecord } from '@/utils/db/record'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
-import type { Activity } from 'react-activity-calendar'
 
 interface IWordStats {
   isEmpty?: boolean
-  exerciseRecord: Activity[]
-  wordRecord: Activity[]
   wpmRecord: [string, number][]
   accuracyRecord: [string, number][]
   wrongTimeRecord: { name: string; value: number }[]
@@ -27,18 +24,8 @@ function getDatesBetween(start: number, end: number) {
   return dates
 }
 
-function getLevel(value: number) {
-  if (value === 0) return 0
-  else if (value < 4) return 1
-  else if (value < 8) return 2
-  else if (value < 12) return 3
-  else return 4
-}
-
 export function useWordStats(startTimeStamp: number, endTimeStamp: number) {
   const [wordStats, setWordStats] = useState<IWordStats>({
-    exerciseRecord: [],
-    wordRecord: [],
     wpmRecord: [],
     accuracyRecord: [],
     wrongTimeRecord: [],
@@ -61,12 +48,11 @@ async function getChapterStats(startTimeStamp: number, endTimeStamp: number): Pr
   const records: IWordRecord[] = await db.wordRecords.where('timeStamp').between(startTimeStamp, endTimeStamp).toArray()
 
   if (records.length === 0) {
-    return { isEmpty: true, exerciseRecord: [], wordRecord: [], wpmRecord: [], accuracyRecord: [], wrongTimeRecord: [] }
+    return { isEmpty: true, wpmRecord: [], accuracyRecord: [], wrongTimeRecord: [] }
   }
 
   let data: {
     [x: string]: {
-      exerciseTime: number //练习次数
       words: string[] //练习词数组（不去重）
       totalTime: number //总计用时
       wrongCount: number //错误次数
@@ -76,13 +62,12 @@ async function getChapterStats(startTimeStamp: number, endTimeStamp: number): Pr
 
   const dates = getDatesBetween(startTimeStamp * 1000, endTimeStamp * 1000)
   data = dates
-    .map((date) => ({ [date]: { exerciseTime: 0, words: [], totalTime: 0, wrongCount: 0, wrongKeys: [] } }))
+    .map((date) => ({ [date]: { words: [], totalTime: 0, wrongCount: 0, wrongKeys: [] } }))
     .reduce((acc, curr) => ({ ...acc, ...curr }), {})
 
   for (let i = 0; i < records.length; i++) {
     const date = dayjs(records[i].timeStamp * 1000).format('YYYY-MM-DD')
 
-    data[date].exerciseTime = data[date].exerciseTime + 1
     data[date].words = [...data[date].words, records[i].word]
     data[date].totalTime = data[date].totalTime + records[i].timing.reduce((acc, curr) => acc + curr, 0)
     data[date].wrongCount = data[date].wrongCount + records[i].wrongCount
@@ -91,18 +76,6 @@ async function getChapterStats(startTimeStamp: number, endTimeStamp: number): Pr
 
   const RecordArray = Object.entries(data)
 
-  // 练习次数统计
-  const exerciseRecord: IWordStats['exerciseRecord'] = RecordArray.map(([date, { exerciseTime }]) => ({
-    date,
-    count: exerciseTime,
-    level: getLevel(exerciseTime),
-  }))
-  // 练习词数统计（去重）
-  const wordRecord: IWordStats['wordRecord'] = RecordArray.map(([date, { words }]) => ({
-    date,
-    count: Array.from(new Set(words)).length,
-    level: getLevel(Array.from(new Set(words)).length),
-  }))
   // wpm=练习词数（不去重）/总时间
   const wpmRecord: IWordStats['wpmRecord'] = RecordArray.map<[string, number]>(([date, { words, totalTime }]) => [
     date,
@@ -127,5 +100,5 @@ async function getChapterStats(startTimeStamp: number, endTimeStamp: number): Pr
     }
   })
 
-  return { exerciseRecord, wordRecord, wpmRecord, accuracyRecord, wrongTimeRecord }
+  return { wpmRecord, accuracyRecord, wrongTimeRecord }
 }

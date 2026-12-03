@@ -8,37 +8,37 @@ type SetStateActionWithReset<Value> = Value | typeof RESET | ((prev: Value) => V
 export default function atomForConfig<T extends Record<string, unknown>>(
   key: string,
   defaultValue: T,
+  migrate?: (config: T) => T,
 ): WritableAtom<T, [SetStateActionWithReset<T>], void> {
   const storageAtom = atomWithStorage(key, defaultValue)
-  return atom((get) => {
-    // Get the underlying object
-    const config = get(storageAtom)
+  const configAtom: WritableAtom<T, [SetStateActionWithReset<T>], void> = atom(
+    (get) => {
+      // Get the underlying object
+      const config = get(storageAtom)
 
-    let newConfig: T
+      let newConfig: T
 
-    // Check if the types are different
-    const isTypeMismatch = typeof config !== typeof defaultValue
+      // Check if the types are different
+      const isTypeMismatch = config === null || typeof config !== typeof defaultValue
 
-    if (isTypeMismatch) {
-      newConfig = defaultValue
-    } else {
-      // Check if there are missing properties
-      let hasMissingProperty = false
-      for (const key in defaultValue) {
-        if (!(key in config)) {
-          hasMissingProperty = true
-          break
-        }
+      if (isTypeMismatch) {
+        newConfig = defaultValue
+      } else {
+        newConfig = migrate?.(config) ?? config
+        // Check if there are missing properties
+        if (Object.keys(defaultValue).some((key) => !(key in newConfig))) newConfig = { ...defaultValue, ...newConfig }
       }
 
-      newConfig = hasMissingProperty ? { ...defaultValue, ...config } : config
-    }
+      if (newConfig !== config) {
+        const jsonString = JSON.stringify(newConfig)
+        localStorage.setItem(key, jsonString)
+      }
 
-    if (newConfig !== config) {
-      const jsonString = JSON.stringify(newConfig)
-      localStorage.setItem(key, jsonString)
-    }
-
-    return newConfig
-  }, storageAtom.write)
+      return newConfig
+    },
+    (get, set, update: SetStateActionWithReset<T>) => {
+      set(storageAtom, typeof update === 'function' ? update(get(configAtom)) : update)
+    },
+  )
+  return configAtom
 }

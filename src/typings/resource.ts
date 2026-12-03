@@ -14,6 +14,12 @@ export type DictionaryResource = {
   defaultPronIndex?: number
 }
 
+export type WordSet = {
+  id: string
+  name: string
+  length: number
+}
+
 export type Dictionary = {
   id: string
   name: string
@@ -26,6 +32,7 @@ export type Dictionary = {
   languageCategory: LanguageCategoryType
   // calculated in the store
   chapterCount: number
+  wordSets?: WordSet[]
   //override default pronunciation when not undefined
   defaultPronIndex?: number
 }

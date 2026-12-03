@@ -42,26 +42,6 @@ const PronunciationSwitcher = () => {
     }
   }, [pronunciationConfig.type, setPhoneticConfig])
 
-  const onChangePronunciationIsOpen = useCallback(
-    (value: boolean) => {
-      setPronunciationConfig((old) => ({
-        ...old,
-        isOpen: value,
-      }))
-    },
-    [setPronunciationConfig],
-  )
-
-  const onChangePronunciationIsTransRead = useCallback(
-    (value: boolean) => {
-      setPronunciationConfig((old) => ({
-        ...old,
-        isTransRead: value,
-      }))
-    },
-    [setPronunciationConfig],
-  )
-
   const onChangePronunciationIsLoop = useCallback(
     (value: boolean) => {
       setPronunciationConfig((old) => ({
@@ -96,16 +76,8 @@ const PronunciationSwitcher = () => {
     [setPronunciationConfig, pronunciationList],
   )
 
-  const currentLabel = useMemo(() => {
-    if (pronunciationConfig.isOpen) {
-      return pronunciationConfig.name
-    } else {
-      return '关闭'
-    }
-  }, [pronunciationConfig.isOpen, pronunciationConfig.name])
-
   return (
-    <Popover className="relative">
+    <Popover className="relative shrink-0">
       {({ open }) => (
         <>
           <Popover.Button
@@ -116,7 +88,7 @@ const PronunciationSwitcher = () => {
               e.target.blur()
             }}
           >
-            <Tooltip content="发音及音标切换">{currentLabel}</Tooltip>
+            <Tooltip content="音标、循环发音和口音设置">{pronunciationConfig.name}</Tooltip>
           </Popover.Button>
 
           <Transition
@@ -141,30 +113,6 @@ const PronunciationSwitcher = () => {
                     }`}</span>
                   </div>
                 </div>
-                <div className="flex w-full  flex-col  items-start gap-2 py-0">
-                  <span className="text-sm font-normal leading-5 text-gray-900 dark:text-white dark:text-opacity-60">开关单词发音</span>
-                  <div className="flex w-full flex-row items-center justify-between">
-                    <Switch checked={pronunciationConfig.isOpen} onChange={onChangePronunciationIsOpen} className="switch-root">
-                      <span aria-hidden="true" className="switch-thumb" />
-                    </Switch>
-                    <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${
-                      pronunciationConfig.isOpen ? '开启' : '关闭'
-                    }`}</span>
-                  </div>
-                </div>
-                {window.speechSynthesis && (
-                  <div className="flex w-full  flex-col  items-start gap-2 py-0">
-                    <span className="text-sm font-normal leading-5 text-gray-900 dark:text-white dark:text-opacity-60">开关释义发音</span>
-                    <div className="flex w-full flex-row items-center justify-between">
-                      <Switch checked={pronunciationConfig.isTransRead} onChange={onChangePronunciationIsTransRead} className="switch-root">
-                        <span aria-hidden="true" className="switch-thumb" />
-                      </Switch>
-                      <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${
-                        pronunciationConfig.isTransRead ? '开启' : '关闭'
-                      }`}</span>
-                    </div>
-                  </div>
-                )}
                 <Transition
                   show={pronunciationConfig.isOpen}
                   className="flex w-full flex-col items-center justify-center gap-4"

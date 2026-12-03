@@ -1,23 +1,32 @@
+import type { DailyPracticeMetrics } from '../../hooks/useDailyPlan'
 import { TypingContext } from '../../store'
 import InfoBox from './InfoBox'
+import { readBookInputCounts, readDailyPracticeSeconds } from '@/utils/db'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useContext } from 'react'
 
-export default function Speed() {
+export default function Speed({ bookId, day, dailyMetrics }: { bookId: string; day: string; dailyMetrics: DailyPracticeMetrics }) {
   // eslint-disable-next-line  @typescript-eslint/no-non-null-assertion
   const { state } = useContext(TypingContext)!
-  const seconds = state.timerData.time % 60
-  const minutes = Math.floor(state.timerData.time / 60)
-  const secondsString = seconds < 10 ? '0' + seconds : seconds + ''
-  const minutesString = minutes < 10 ? '0' + minutes : minutes + ''
-  const inputNumber = state.chapterData.correctCount + state.chapterData.wrongCount
+  const todaySeconds = useLiveQuery(() => readDailyPracticeSeconds(day), [day], 0)
+  const bookCounts = useLiveQuery(() => readBookInputCounts(bookId), [bookId])
+  const correct = (bookCounts?.correct ?? 0) + state.chapterData.correctCount
+  const total = correct + (bookCounts?.wrong ?? 0) + state.chapterData.wrongCount
+  const accuracy = total === 0 ? 100 : Math.round((correct / total) * 100)
+  const minutes = String(Math.floor(todaySeconds / 60)).padStart(2, '0')
+  const seconds = String(todaySeconds % 60).padStart(2, '0')
 
   return (
-    <div className="my-card flex w-3/5 rounded-xl bg-white p-4 py-10 opacity-50 transition-colors duration-300 dark:bg-gray-800">
-      <InfoBox info={`${minutesString}:${secondsString}`} description="时间" />
-      <InfoBox info={inputNumber + ''} description="输入数" />
-      <InfoBox info={state.timerData.wpm + ''} description="WPM" />
-      <InfoBox info={state.chapterData.correctCount + ''} description="正确数" />
-      <InfoBox info={state.timerData.accuracy + ''} description="正确率" />
+    <div
+      role="group"
+      aria-label="练习统计"
+      className="my-card grid w-full max-w-3xl grid-cols-[repeat(auto-fit,minmax(4rem,1fr))] gap-y-3 rounded-xl bg-white px-2 py-4 dark:bg-gray-800 sm:py-6"
+    >
+      <InfoBox info={`${minutes}:${seconds}`} description="今日用时" />
+      <InfoBox info={dailyMetrics.reading.text} description="背诵" />
+      <InfoBox info={dailyMetrics.dictation.text} description="默写" />
+      <InfoBox info={String(state.chapterData.correctCount)} description="正确数" />
+      <InfoBox info={`${accuracy}%`} description="正确率" />
     </div>
   )
 }

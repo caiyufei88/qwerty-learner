@@ -6,10 +6,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import useIntersectionObserver from '@/hooks/useIntersectionObserver'
 import { currentDictIdAtom } from '@/store'
 import type { Dictionary } from '@/typings'
-import { calcChapterCount } from '@/utils'
 import * as Progress from '@radix-ui/react-progress'
 import { useAtomValue } from 'jotai'
 import { useMemo, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 interface Props {
   dictionary: Dictionary
@@ -17,12 +17,13 @@ interface Props {
 
 export default function DictionaryComponent({ dictionary }: Props) {
   const currentDictID = useAtomValue(currentDictIdAtom)
+  const [params, setParams] = useSearchParams()
 
   const divRef = useRef<HTMLDivElement>(null)
   const entry = useIntersectionObserver(divRef, {})
   const isVisible = !!entry?.isIntersecting
   const dictStats = useDictStats(dictionary.id, isVisible)
-  const chapterCount = useMemo(() => calcChapterCount(dictionary.length), [dictionary.length])
+  const { chapterCount } = dictionary
   const isSelected = currentDictID === dictionary.id
   const progress = useMemo(
     () => (dictStats ? Math.ceil((dictStats.exercisedChapterCount / chapterCount) * 100) : 0),
@@ -30,7 +31,16 @@ export default function DictionaryComponent({ dictionary }: Props) {
   )
 
   return (
-    <Dialog>
+    <Dialog
+      defaultOpen={params.get('book') === dictionary.id}
+      onOpenChange={(open) => {
+        if (!open && params.get('book') === dictionary.id) {
+          const next = new URLSearchParams(params)
+          next.delete('book')
+          setParams(next, { replace: true })
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <div
           ref={divRef}
@@ -84,7 +94,7 @@ export default function DictionaryComponent({ dictionary }: Props) {
           </div>
         </div>
       </DialogTrigger>
-      <DialogContent className="w-[60rem] max-w-none !rounded-[20px]">
+      <DialogContent className="max-h-[calc(100dvh-1.5rem)] w-[60rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto !rounded-[20px]">
         <DictDetail dictionary={dictionary} />
       </DialogContent>
     </Dialog>

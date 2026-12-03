@@ -1,5 +1,5 @@
-import DropdownExport from './DropdownExport'
 import ErrorRow from './ErrorRow'
+import ExportCSV from './ExportCSV'
 import type { ISortType } from './HeadWrongNumber'
 import HeadWrongNumber from './HeadWrongNumber'
 import Pagination, { ITEM_PER_PAGE } from './Pagination'
@@ -10,15 +10,20 @@ import { db, useDeleteWordRecord } from '@/utils/db'
 import type { WordRecord } from '@/utils/db/record'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
 import { useAtomValue } from 'jotai'
+import { BookOpen, ListChecks, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import IconX from '~icons/tabler/x'
+
+const getRecordKey = (record: Pick<groupedWordRecords, 'word' | 'dict'>) => JSON.stringify([record.dict, record.word])
 
 export function ErrorBook() {
   const [groupedRecords, setGroupedRecords] = useState<groupedWordRecords[]>([])
   const [currentPage, setCurrentPage] = useState(1)
   const totalPages = useMemo(() => Math.ceil(groupedRecords.length / ITEM_PER_PAGE), [groupedRecords.length])
   const [sortType, setSortType] = useState<ISortType>('asc')
+  const [isBatchMode, setIsBatchMode] = useState(false)
+  const [selectedRecordKeys, setSelectedRecordKeys] = useState<Set<string>>(new Set())
+  const [isBatchDeleting, setIsBatchDeleting] = useState(false)
   const navigate = useNavigate()
   const currentRowDetail = useAtomValue(currentRowDetailAtom)
   const { deleteWordRecord } = useDeleteWordRecord()
@@ -60,6 +65,8 @@ export function ErrorBook() {
     return sortedRecords.slice(start, end)
   }, [currentPage, sortedRecords])
 
+  const allCurrentPageSelected = renderRecords.length > 0 && renderRecords.every((record) => selectedRecordKeys.has(getRecordKey(record)))
+
   useEffect(() => {
     if (totalPages === 0) {
       setCurrentPage(1)
@@ -74,6 +81,7 @@ export function ErrorBook() {
     db.wordRecords
       .where('wrongCount')
       .above(0)
+      .and((record) => record.inErrorBook !== false)
       .toArray()
       .then((records) => {
         const groups: groupedWordRecords[] = []
@@ -105,40 +113,174 @@ export function ErrorBook() {
     setGroupedRecords((prev) => prev.filter((record) => !(record.word === word && record.dict === dict)))
   }
 
+  const toggleBatchMode = () => {
+    if (isBatchDeleting) return
+    setIsBatchMode((current) => !current)
+    setSelectedRecordKeys(new Set())
+  }
+
+  const toggleRecordSelection = (record: groupedWordRecords) => {
+    const key = getRecordKey(record)
+    setSelectedRecordKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
+  const toggleCurrentPageSelection = () => {
+    setSelectedRecordKeys((current) => {
+      const next = new Set(current)
+      renderRecords.forEach((record) => {
+        const key = getRecordKey(record)
+        if (allCurrentPageSelected) {
+          next.delete(key)
+        } else {
+          next.add(key)
+        }
+      })
+      return next
+    })
+  }
+
+  const handleBatchDelete = async () => {
+    if (selectedRecordKeys.size === 0 || isBatchDeleting) return
+    if (!window.confirm(`确定删除选中的 ${selectedRecordKeys.size} 条错题吗？此操作不可撤销。`)) return
+
+    setIsBatchDeleting(true)
+    try {
+      const recordsToDelete = groupedRecords.filter((record) => selectedRecordKeys.has(getRecordKey(record)))
+      const results = await Promise.all(
+        recordsToDelete.map(async (record) => ({
+          record,
+          deletedCount: await deleteWordRecord(record.word, record.dict),
+        })),
+      )
+      const deletedKeys = new Set(results.filter(({ deletedCount }) => deletedCount).map(({ record }) => getRecordKey(record)))
+
+      setGroupedRecords((current) => current.filter((record) => !deletedKeys.has(getRecordKey(record))))
+      setSelectedRecordKeys(new Set())
+      if (deletedKeys.size === recordsToDelete.length) {
+        setIsBatchMode(false)
+      } else {
+        window.alert('部分错题删除失败，请重试')
+      }
+    } finally {
+      setIsBatchDeleting(false)
+    }
+  }
+
   return (
     <>
-      <div className={`relative flex h-screen w-full flex-col items-center pb-4 ease-in ${currentRowDetail && 'blur-sm'}`}>
-        <div className="mr-8 mt-4 flex w-auto items-center justify-center self-end">
-          <h1 className="font-lighter mr-4 w-auto self-end text-gray-500 opacity-70">Tip: 点击错误单词查看详细信息 </h1>
-          <IconX className="h-7 w-7 cursor-pointer text-gray-400" onClick={onBack} />
-        </div>
-
-        <div className="flex w-full flex-1 select-text items-start justify-center overflow-hidden">
-          <div className="flex h-full w-5/6 flex-col pt-10">
-            <div className="flex w-full justify-between rounded-lg bg-white px-6 py-5 text-lg text-black shadow-lg dark:bg-gray-800 dark:text-white">
-              <span className="basis-2/12">单词</span>
-              <span className="basis-6/12">释义</span>
-              <HeadWrongNumber className="basis-1/12" sortType={sortType} setSortType={setSort} />
-              <span className="basis-1/12">词典</span>
-              <DropdownExport renderRecords={sortedRecords} />
+      <div className={`relative h-screen w-full bg-gray-50 text-sm ease-in dark:bg-gray-900 ${currentRowDetail ? 'blur-sm' : ''}`}>
+        <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-6 py-4">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-100 bg-white px-4 py-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={`flex h-9 items-center gap-2 rounded-lg px-3 text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-300 ${
+                  isBatchMode
+                    ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-300'
+                    : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700'
+                }`}
+                onClick={toggleBatchMode}
+                aria-pressed={isBatchMode}
+                disabled={isBatchDeleting}
+              >
+                <ListChecks className="h-4 w-4" aria-hidden />
+                批量删除
+              </button>
+              {isBatchMode && (
+                <>
+                  <button
+                    type="button"
+                    className="flex h-9 items-center gap-1.5 rounded-lg bg-rose-50 px-3 text-sm text-rose-600 transition-colors hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-rose-900/30 dark:text-rose-300"
+                    onClick={handleBatchDelete}
+                    disabled={selectedRecordKeys.size === 0 || isBatchDeleting}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                    {isBatchDeleting ? '删除中...' : `删除所选${selectedRecordKeys.size > 0 ? ` (${selectedRecordKeys.size})` : ''}`}
+                  </button>
+                  <button
+                    type="button"
+                    className="h-9 rounded-lg px-2 text-sm text-gray-500 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                    onClick={toggleBatchMode}
+                    disabled={isBatchDeleting}
+                  >
+                    取消
+                  </button>
+                </>
+              )}
             </div>
-            <ScrollArea.Root className="flex-1 overflow-y-auto pt-5">
-              <ScrollArea.Viewport className="h-full  ">
-                <div className="flex flex-col gap-3">
+
+            <span className="ml-3 hidden text-xs text-gray-400 dark:text-gray-500 lg:inline">
+              {isBatchMode ? `已选择 ${selectedRecordKeys.size} 条错题` : '点击单词查看详细信息'}
+            </span>
+
+            <div className="ml-auto flex items-center gap-2">
+              <ExportCSV renderRecords={sortedRecords} />
+              <button
+                type="button"
+                className="flex h-9 items-center gap-2 rounded-lg bg-indigo-500 px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                onClick={onBack}
+              >
+                <BookOpen className="h-4 w-4" aria-hidden />
+                复习错题
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800">
+            <div className="grid grid-cols-[2rem_minmax(6rem,2fr)_minmax(0,6fr)_7rem_7rem_3rem] items-center gap-4 border-b border-gray-100 bg-gray-50 px-5 py-3 text-xs font-medium text-gray-500 dark:border-gray-700 dark:bg-gray-800/80 dark:text-gray-400">
+              <span className="flex items-center justify-center">
+                {isBatchMode && (
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 cursor-pointer rounded border-gray-300 text-indigo-500 focus:ring-indigo-400"
+                    checked={allCurrentPageSelected}
+                    onChange={toggleCurrentPageSelection}
+                    aria-label="选择本页全部错题"
+                    disabled={renderRecords.length === 0 || isBatchDeleting}
+                  />
+                )}
+              </span>
+              <span>单词</span>
+              <span>释义</span>
+              <HeadWrongNumber sortType={sortType} setSortType={setSort} />
+              <span>词典</span>
+              <span className="text-center">操作</span>
+            </div>
+
+            <ScrollArea.Root className="min-h-0 flex-1 overflow-hidden">
+              <ScrollArea.Viewport className="h-full w-full">
+                <ul className="divide-y divide-gray-100 dark:divide-gray-700">
                   {renderRecords.map((record) => (
                     <ErrorRow
-                      key={`${record.dict}-${record.word}`}
+                      key={getRecordKey(record)}
                       record={record}
                       onDelete={() => handleDelete(record.word, record.dict)}
+                      isBatchMode={isBatchMode}
+                      isSelected={selectedRecordKeys.has(getRecordKey(record))}
+                      onToggleSelect={() => toggleRecordSelection(record)}
                     />
                   ))}
-                </div>
+                  {renderRecords.length === 0 && <li className="px-5 py-16 text-center text-sm text-gray-400">暂无错题</li>}
+                </ul>
               </ScrollArea.Viewport>
-              <ScrollArea.Scrollbar className="flex touch-none select-none bg-transparent" orientation="vertical"></ScrollArea.Scrollbar>
+              <ScrollArea.Scrollbar className="flex w-2 touch-none select-none bg-transparent p-0.5" orientation="vertical">
+                <ScrollArea.Thumb className="flex-1 rounded-full bg-gray-300 dark:bg-gray-600" />
+              </ScrollArea.Scrollbar>
             </ScrollArea.Root>
           </div>
+
+          {totalPages > 0 && (
+            <Pagination className="justify-center pt-3 text-xs" page={currentPage} setPage={setPage} totalPages={totalPages} />
+          )}
         </div>
-        <Pagination className="pt-3" page={currentPage} setPage={setPage} totalPages={totalPages} />
       </div>
       {currentRowDetail && <RowDetail currentRowDetail={currentRowDetail} allRecords={sortedRecords} />}
     </>

@@ -18,24 +18,6 @@ export default function SoundSetting() {
   const [keySoundsConfig, setKeySoundsConfig] = useAtom(keySoundsConfigAtom)
   const [hintSoundsConfig, setHintSoundsConfig] = useAtom(hintSoundsConfigAtom)
 
-  const onTogglePronunciation = useCallback(
-    (checked: boolean) => {
-      setPronunciationConfig((prev) => ({
-        ...prev,
-        isOpen: checked,
-      }))
-    },
-    [setPronunciationConfig],
-  )
-  const onTogglePronunciationIsTransRead = useCallback(
-    (checked: boolean) => {
-      setPronunciationConfig((prev) => ({
-        ...prev,
-        isTransRead: checked,
-      }))
-    },
-    [setPronunciationConfig],
-  )
   const onChangePronunciationVolume = useCallback(
     (value: [number]) => {
       setPronunciationConfig((prev) => ({
@@ -124,14 +106,6 @@ export default function SoundSetting() {
       <div className={styles.tabContent}>
         <div className={styles.section}>
           <span className={styles.sectionLabel}>单词发音</span>
-          <div className={styles.switchBlock}>
-            <Switch checked={pronunciationConfig.isOpen} onChange={onTogglePronunciation} className="switch-root">
-              <span aria-hidden="true" className="switch-thumb" />
-            </Switch>
-            <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${
-              pronunciationConfig.isOpen ? '开启' : '关闭'
-            }`}</span>
-          </div>
           <div className={styles.block}>
             <span className={styles.blockLabel}>音量</span>
             <div className="flex h-5 w-full items-center justify-between">
@@ -176,14 +150,6 @@ export default function SoundSetting() {
         {window.speechSynthesis && (
           <div className={styles.section}>
             <span className={styles.sectionLabel}>释义发音</span>
-            <div className={styles.switchBlock}>
-              <Switch checked={pronunciationConfig.isTransRead} onChange={onTogglePronunciationIsTransRead} className="switch-root">
-                <span aria-hidden="true" className="switch-thumb" />
-              </Switch>
-              <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${
-                pronunciationConfig.isTransRead ? '开启' : '关闭'
-              }`}</span>
-            </div>
             <div className={styles.block}>
               <span className={styles.blockLabel}>音量</span>
               <div className="flex h-5 w-full items-center justify-between">
@@ -210,7 +176,7 @@ export default function SoundSetting() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>按键音</span>
           <div className={styles.switchBlock}>
-            <Switch checked={keySoundsConfig.isOpen} onChange={onToggleKeySounds} className="switch-root">
+            <Switch aria-label="按键音" checked={keySoundsConfig.isOpen} onChange={onToggleKeySounds} className="switch-root">
               <span aria-hidden="true" className="switch-thumb" />
             </Switch>
             <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${
@@ -282,7 +248,7 @@ export default function SoundSetting() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>效果音</span>
           <div className={styles.switchBlock}>
-            <Switch checked={hintSoundsConfig.isOpen} onChange={onToggleHintSounds} className="switch-root">
+            <Switch aria-label="效果音" checked={hintSoundsConfig.isOpen} onChange={onToggleHintSounds} className="switch-root">
               <span aria-hidden="true" className="switch-thumb" />
             </Switch>
             <span className="text-right text-xs font-normal leading-tight text-gray-600">{`发音已${

@@ -1243,7 +1243,7 @@ const internationalExam: DictionaryResource[] = [
     language: 'en',
     languageCategory: 'en',
   },
-   {
+  {
     id: 'toeflad',
     name: 'TOEFL学术讨论',
     description: '简单好拼的学术讨论写作词汇',
@@ -2107,8 +2107,19 @@ const childrenEnglish: DictionaryResource[] = [
     languageCategory: 'en',
   },
   {
+    id: 'qi1-with-forms',
+    name: '七年级上（含词形）',
+    description: '人教版七年级上册 · 含词性和词形',
+    category: '青少年英语',
+    tags: ['人教版'],
+    url: '/dicts/PEPChuZhong7_1_with_forms.json',
+    length: 344,
+    language: 'en',
+    languageCategory: 'en',
+  },
+  {
     id: 'qi1',
-    name: '七年级上',
+    name: '七年级上（原词表）',
     description: '人教版七年级上册',
     category: '青少年英语',
     tags: ['人教版'],

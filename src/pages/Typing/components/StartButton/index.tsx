@@ -12,14 +12,25 @@ export default function StartButton({ isLoading }: { isLoading: boolean }) {
   const randomConfig = useAtomValue(randomConfigAtom)
 
   const onToggleIsTyping = useCallback(() => {
-    !isLoading && dispatch({ type: TypingStateActionType.TOGGLE_IS_TYPING })
-  }, [isLoading, dispatch])
+    !isLoading && !state.isFinished && dispatch({ type: TypingStateActionType.TOGGLE_IS_TYPING })
+  }, [isLoading, state.isFinished, dispatch])
 
   const onClickRestart = useCallback(() => {
     dispatch({ type: TypingStateActionType.REPEAT_CHAPTER, shouldShuffle: randomConfig.isOpen })
   }, [dispatch, randomConfig.isOpen])
 
-  useHotkeys('enter', onToggleIsTyping, { enableOnFormTags: true, preventDefault: true }, [onToggleIsTyping])
+  useHotkeys(
+    'enter',
+    onToggleIsTyping,
+    {
+      enabled: !state.isFinished,
+      enableOnFormTags: true,
+      preventDefault: true,
+      ignoreEventWhen: (event) =>
+        event.target instanceof Element && !!event.target.closest('[data-task-sidebar], [role="dialog"], [aria-haspopup="dialog"]'),
+    },
+    [onToggleIsTyping],
+  )
 
   const [isShowReStartButton, setIsShowReStartButton] = useState(false)
   const { refs, context } = useFloating({
@@ -32,7 +43,7 @@ export default function StartButton({ isLoading }: { isLoading: boolean }) {
   const { getReferenceProps, getFloatingProps } = useInteractions([hoverButton])
 
   return (
-    <Tooltip content={`${state.isTyping ? '暂停' : '开始'} （Enter）`} className="box-content h-7 w-8 px-6 py-1">
+    <Tooltip content={`${state.isTyping ? '暂停' : '开始'} （Enter）`} className="box-content h-7 w-8 shrink-0 px-6 py-1">
       <div
         ref={refs.setReference}
         {...getReferenceProps()}
@@ -50,6 +61,7 @@ export default function StartButton({ isLoading }: { isLoading: boolean }) {
           } my-btn-primary w-20 shadow`}
           type="button"
           onClick={onToggleIsTyping}
+          disabled={state.isFinished}
           aria-label={state.isTyping ? '暂停' : '开始'}
         >
           <span className="font-medium">{state.isTyping ? 'Pause' : 'Start'}</span>

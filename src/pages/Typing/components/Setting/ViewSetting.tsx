@@ -1,6 +1,6 @@
 import SettingScroll from './SettingScroll'
 import styles from './index.module.css'
-import { defaultFontSizeConfig } from '@/constants'
+import { MAX_TRANSLATION_FONT_SIZE, defaultFontSizeConfig } from '@/constants'
 import { fontSizeConfigAtom } from '@/store'
 import * as Slider from '@radix-ui/react-slider'
 import { useAtom } from 'jotai'
@@ -63,7 +63,7 @@ export default function ViewSetting() {
             <div className="flex h-5 w-full items-center justify-between">
               <Slider.Root
                 value={[fontSizeConfig.translateFont]}
-                max={60}
+                max={MAX_TRANSLATION_FONT_SIZE}
                 min={14}
                 step={4}
                 className="slider"

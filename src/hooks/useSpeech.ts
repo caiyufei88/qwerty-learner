@@ -12,8 +12,9 @@ export type UseSpeechResult = {
   /**
    * Speak speaking
    * @param {boolean} [abort=false] Whether to cancel other speak
+   * @param {() => void} [onEnd] Called after the utterance finishes
    */
-  speak: (abort?: boolean) => void
+  speak: (abort?: boolean, onEnd?: () => void) => void
   /**
    * Cancel speaking
    */
@@ -60,7 +61,7 @@ export default function useSpeech(text: string, option?: Partial<SpeechSynthesis
   }, [invalidate, option, text])
 
   const speak = useCallback(
-    (abort = false) => {
+    (abort = false, onEnd?: () => void) => {
       const synth = window.speechSynthesis
       if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
 
@@ -82,7 +83,11 @@ export default function useSpeech(text: string, option?: Partial<SpeechSynthesis
             if (sessionRef.current !== session) return
             setSpeaking(false)
           }
-          utterance.addEventListener('end', stop)
+          utterance.addEventListener('end', () => {
+            if (sessionRef.current !== session) return
+            stop()
+            onEnd?.()
+          })
           utterance.addEventListener('error', stop)
 
           setSpeaking(true)

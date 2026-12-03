@@ -2,6 +2,8 @@ import { getUTCUnixTimestamp } from '../index'
 import type { Word } from '@/typings'
 
 export interface IWordRecord {
+  attemptId?: string
+  inErrorBook?: boolean
   word: string
   timeStamp: number
   // 正常章节为 dictKey, 其他功能则为对应的类型
@@ -46,6 +48,7 @@ export class WordRecord implements IWordRecord {
 }
 
 export interface IChapterRecord {
+  attemptId?: string
   // 正常章节为 dictKey, 其他功能则为对应的类型
   dict: string
   // 在错题场景中为 -1

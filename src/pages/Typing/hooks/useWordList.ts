@@ -1,9 +1,10 @@
 import { CHAPTER_LENGTH } from '@/constants'
 import { currentChapterAtom, currentDictInfoAtom, reviewModeInfoAtom } from '@/store'
 import type { Word, WordWithIndex } from '@/typings/index'
+import { getChapterLocation } from '@/utils/dictionaryChapters'
 import { wordListFetcher } from '@/utils/wordListFetcher'
 import { useAtom, useAtomValue } from 'jotai'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import useSWR from 'swr'
 
 export type UseWordListResult = {
@@ -26,7 +27,15 @@ export function useWordList(): UseWordListResult {
   }
 
   const isFirstChapter = !isReviewMode && currentDictInfo.id === 'cet4' && currentChapter === 0
-  const { data: wordList, error, isLoading } = useSWR(currentDictInfo.url, wordListFetcher)
+  const { data: wordList, error, isLoading, mutate } = useSWR(currentDictInfo.url, wordListFetcher)
+  const location = currentDictInfo.wordSets && getChapterLocation(currentDictInfo, currentChapter)
+  const start = location ? location.start : currentChapter * CHAPTER_LENGTH
+  const end = location ? location.end : start + CHAPTER_LENGTH
+  const missingAppendedWords = Boolean(!isReviewMode && location && wordList && wordList.length < end)
+
+  useEffect(() => {
+    if (missingAppendedWords) void mutate()
+  }, [missingAppendedWords, mutate])
 
   const words: WordWithIndex[] = useMemo(() => {
     let newWords: Word[]
@@ -35,7 +44,7 @@ export function useWordList(): UseWordListResult {
     } else if (isReviewMode) {
       newWords = reviewRecord?.words ?? []
     } else if (wordList) {
-      newWords = wordList.slice(currentChapter * CHAPTER_LENGTH, (currentChapter + 1) * CHAPTER_LENGTH)
+      newWords = wordList.slice(start, end)
     } else {
       newWords = []
     }
@@ -56,7 +65,7 @@ export function useWordList(): UseWordListResult {
         trans,
       }
     })
-  }, [isFirstChapter, isReviewMode, wordList, reviewRecord?.words, currentChapter])
+  }, [isFirstChapter, isReviewMode, wordList, reviewRecord?.words, start, end])
 
   return { words, isLoading, error }
 }

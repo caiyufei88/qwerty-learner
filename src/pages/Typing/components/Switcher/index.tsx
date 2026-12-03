@@ -1,28 +1,22 @@
 import { TypingContext, TypingStateActionType } from '../../store'
-import AnalysisButton from '../AnalysisButton'
-import ErrorBookButton from '../ErrorBookButton'
 import HandPositionIllustration from '../HandPositionIllustration'
 import LoopWordSwitcher from '../LoopWordSwitcher'
-import Setting from '../Setting'
-import SoundSwitcher from '../SoundSwitcher'
 import WordDictationSwitcher from '../WordDictationSwitcher'
 import Tooltip from '@/components/Tooltip'
-import { isOpenDarkModeAtom } from '@/store'
 import { CTRL } from '@/utils'
-import { useAtom } from 'jotai'
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
-import IconMoon from '~icons/heroicons/moon-solid'
-import IconSun from '~icons/heroicons/sun-solid'
+import IconKeyboard from '~icons/ic/round-keyboard'
 import IconLanguage from '~icons/tabler/language'
 import IconLanguageOff from '~icons/tabler/language-off'
 
 export default function Switcher() {
-  const [isOpenDarkMode, setIsOpenDarkMode] = useAtom(isOpenDarkModeAtom)
   const { state, dispatch } = useContext(TypingContext) ?? {}
+  const [isHandPositionOpen, setIsHandPositionOpen] = useState(false)
 
-  const changeDarkModeState = () => {
-    setIsOpenDarkMode((old) => !old)
+  const openHandPosition = () => {
+    dispatch?.({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
+    setIsHandPositionOpen(true)
   }
 
   const changeTransVisibleState = () => {
@@ -41,11 +35,7 @@ export default function Switcher() {
   )
 
   return (
-    <div className="flex items-center justify-center gap-2">
-      <Tooltip content="音效设置">
-        <SoundSwitcher />
-      </Tooltip>
-
+    <div className="flex shrink-0 items-center justify-center gap-2">
       <Tooltip className="h-7 w-7" content="设置单个单词循环">
         <LoopWordSwitcher />
       </Tooltip>
@@ -66,34 +56,18 @@ export default function Switcher() {
           {state?.isTransVisible ? <IconLanguage /> : <IconLanguageOff />}
         </button>
       </Tooltip>
-
-      <Tooltip content="错题本">
-        <ErrorBookButton />
-      </Tooltip>
-
-      <Tooltip className="h-7 w-7" content="查看数据统计">
-        <AnalysisButton />
-      </Tooltip>
-
-      <Tooltip className="h-7 w-7" content="开关深色模式">
+      <Tooltip className="h-7 w-7" content="指法图示">
         <button
-          className={`p-[2px] text-lg text-indigo-500 focus:outline-none`}
           type="button"
-          onClick={(e) => {
-            changeDarkModeState()
-            e.currentTarget.blur()
-          }}
-          aria-label="开关深色模式"
+          aria-label="指法图示"
+          aria-haspopup="dialog"
+          className="grid h-7 w-7 place-items-center rounded text-lg text-indigo-500 hover:bg-indigo-100 dark:hover:bg-indigo-950"
+          onClick={openHandPosition}
         >
-          {isOpenDarkMode ? <IconMoon className="icon" /> : <IconSun className="icon" />}
+          <IconKeyboard aria-hidden />
         </button>
       </Tooltip>
-      <Tooltip className="h-7 w-7" content="指法图示">
-        <HandPositionIllustration></HandPositionIllustration>
-      </Tooltip>
-      <Tooltip content="设置">
-        <Setting />
-      </Tooltip>
+      <HandPositionIllustration open={isHandPositionOpen} onClose={() => setIsHandPositionOpen(false)} />
     </div>
   )
 }

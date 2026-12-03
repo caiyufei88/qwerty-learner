@@ -1,11 +1,13 @@
-import HeatmapCharts from './components/HeatmapCharts'
 import KeyboardWithBarCharts from './components/KeyboardWithBarCharts'
 import LineCharts from './components/LineCharts'
 import { useWordStats } from './hooks/useWordStats'
 import Layout from '@/components/Layout'
+import PracticeHeatmap from '@/pages/Typing/components/DailyPlan/PracticeHeatmap'
+import { localDay, readPracticeHistory } from '@/pages/Typing/components/DailyPlan/progress'
 import { isOpenDarkModeAtom } from '@/store'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
 import dayjs from 'dayjs'
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useAtom } from 'jotai'
 import { useCallback } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -33,12 +35,12 @@ const Analysis = () => {
     [],
   )
 
-  useHotkeys('enter,esc', onBack, { preventDefault: true })
+  useHotkeys('esc', onBack, { preventDefault: true })
+  useHotkeys('enter', onBack, { ignoreEventWhen: (event) => event.target instanceof HTMLButtonElement, preventDefault: true })
 
-  const { isEmpty, exerciseRecord, wordRecord, wpmRecord, accuracyRecord, wrongTimeRecord } = useWordStats(
-    dayjs().subtract(1, 'year').unix(),
-    dayjs().unix(),
-  )
+  const today = localDay()
+  const history = useLiveQuery(readPracticeHistory)
+  const { isEmpty, wpmRecord, accuracyRecord, wrongTimeRecord } = useWordStats(dayjs().subtract(1, 'year').unix(), dayjs().unix())
 
   return (
     <Layout>
@@ -46,18 +48,18 @@ const Analysis = () => {
         <IconX className="absolute right-20 top-10 mr-2 h-7 w-7 cursor-pointer text-gray-400" onClick={onBack} />
         <ScrollArea.Root className="flex-1 overflow-y-auto">
           <ScrollArea.Viewport className="h-full w-auto pb-[20rem] [&>div]:!block">
+            {history && (
+              <div className="mx-4 mt-8 grid gap-4">
+                <PracticeHeatmap mode="reading" today={today} history={history.readingHistory} yearOnly />
+                <PracticeHeatmap mode="dictation" today={today} history={history.dictationHistory} yearOnly />
+              </div>
+            )}
             {isEmpty ? (
               <div className="align-items-center m-4 grid h-80 w-auto place-content-center overflow-hidden rounded-lg shadow-lg dark:bg-gray-600">
                 <div className="text-2xl text-gray-400">暂无练习数据</div>
               </div>
             ) : (
               <>
-                <div className="mx-4 my-8 h-auto w-auto overflow-hidden rounded-lg p-8 shadow-lg dark:bg-gray-700 dark:bg-opacity-50">
-                  <HeatmapCharts title="过去一年练习次数热力图" data={exerciseRecord} />
-                </div>
-                <div className="mx-4 my-8 h-auto w-auto overflow-hidden rounded-lg p-8 shadow-lg dark:bg-gray-700 dark:bg-opacity-50">
-                  <HeatmapCharts title="过去一年练习词数热力图" data={wordRecord} />
-                </div>
                 <div className="mx-4 my-8 h-80 w-auto overflow-hidden rounded-lg p-8 shadow-lg dark:bg-gray-700 dark:bg-opacity-50">
                   <LineCharts title="过去一年WPM趋势图" name="WPM" data={wpmRecord} />
                 </div>

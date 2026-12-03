@@ -8,6 +8,7 @@ import { visualizer } from 'rollup-plugin-visualizer'
 import Icons from 'unplugin-icons/vite'
 import { defineConfig } from 'vite'
 import type { PluginOption } from 'vite'
+import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 // https://vitejs.dev/config/
 export default defineConfig(async ({ mode }) => {
@@ -15,9 +16,19 @@ export default defineConfig(async ({ mode }) => {
     return getLastCommit((err, commit) => (err ? 'unknown' : resolve(commit.shortHash)))
   })
   return {
+    optimizeDeps: {
+      include: ['tesseract.js'],
+    },
     plugins: [
       react({ babel: { plugins: [jotaiDebugLabel, jotaiReactRefresh] } }),
       visualizer() as PluginOption,
+      viteStaticCopy({
+        targets: [
+          { src: 'node_modules/tesseract.js/dist/worker.min.js', dest: 'ocr' },
+          { src: 'node_modules/tesseract.js-core/*lstm.wasm.js', dest: 'ocr/core' },
+          { src: 'node_modules/@tesseract.js-data/{eng,chi_sim}/4.0.0_best_int/*.traineddata.gz', dest: 'ocr/lang' },
+        ],
+      }),
       Icons({
         compiler: 'jsx',
         jsx: 'react',

@@ -14,5 +14,8 @@ export const CONFETTI_DEFAULTS = {
 
 export const defaultFontSizeConfig = {
   foreignFont: 48,
-  translateFont: 18,
+  translateFont: 34,
+  translationFontVersion: 1,
 }
+
+export const MAX_TRANSLATION_FONT_SIZE = 60

@@ -1,0 +1,196 @@
+.card {
+  --surface: #fcfbf6;
+  --ink: #252c27;
+  --muted: #51665c;
+  --edge: #d7ded1;
+  --cell-edge: #cdd6ce;
+  --active: #266955;
+  --selection: #e0f0e6;
+  --level-1: #d9ece2;
+  --level-2: #a9d6c2;
+  --level-3: #62b49b;
+  --level-4: #235f4f;
+  display: grid;
+  min-width: 0;
+  gap: 0.85rem;
+  padding: clamp(0.75rem, 2vw, 1.2rem);
+  border: 1px solid var(--edge);
+  border-radius: 0.9rem;
+  color: var(--ink);
+  background: var(--surface);
+}
+.yearCard {
+  grid-column: 1 / -1;
+}
+:global(.dark) .card {
+  --surface: #202b28;
+  --ink: #f2f7f4;
+  --muted: #b9cbc1;
+  --edge: #53675e;
+  --cell-edge: #52655d;
+  --active: #a1dec6;
+  --selection: #2e4b41;
+}
+.heading,
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.heading h2 {
+  font-size: 1.1rem;
+  font-weight: 720;
+}
+.switcher {
+  display: inline-flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.65rem;
+}
+.switcher button,
+.arrow {
+  border-radius: 0.45rem;
+  color: var(--muted);
+}
+.switcher button {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.switcher button[aria-pressed='true'],
+.switcher button:hover,
+.arrow:not(:disabled):hover {
+  color: var(--active);
+  background: var(--selection);
+}
+.periodControls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.periodControls h3 {
+  min-width: 5.5rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+}
+.arrow {
+  display: grid;
+  width: 1.85rem;
+  height: 1.85rem;
+  place-items: center;
+}
+.arrow:disabled {
+  opacity: 0.4;
+}
+.summary {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.summary b {
+  color: var(--ink);
+}
+.month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: clamp(0.12rem, 0.35vw, 0.25rem);
+}
+.weekday {
+  color: var(--muted);
+  font-size: 0.77rem;
+  text-align: center;
+}
+.day,
+.swatch {
+  border: 1px solid var(--cell-edge);
+  border-radius: 0.28rem;
+  background: transparent;
+}
+.month .day {
+  display: flex;
+  min-width: 0;
+  min-height: 1.6rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.15rem;
+  padding: 0 0.22rem;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.month .count {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.day[aria-current='date'] {
+  outline: 1px solid var(--active);
+  outline-offset: 1px;
+}
+.card [data-level='1'] {
+  background: var(--level-1);
+}
+.card [data-level='2'] {
+  background: var(--level-2);
+}
+.card [data-level='3'] {
+  background: var(--level-3);
+}
+.card [data-level='4'] {
+  background: var(--level-4);
+}
+.month .day[data-level='1'],
+.month .day[data-level='2'],
+.month .day[data-level='3'] {
+  color: #18392d;
+}
+.month .day[data-level='4'] {
+  color: #fff;
+}
+.yearScroll {
+  overflow-x: auto;
+  padding: 0.15rem 0.15rem 0.4rem;
+}
+.year {
+  display: grid;
+  min-width: 40rem;
+  grid-template-rows: 1.2rem repeat(7, auto);
+  gap: 0.17rem;
+}
+.year .day {
+  aspect-ratio: 1;
+  border-radius: 0.18rem;
+}
+.monthLabel {
+  color: var(--muted);
+  font-size: 0.73rem;
+  white-space: nowrap;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.26rem;
+  color: var(--muted);
+  font-size: 0.73rem;
+}
+.swatch {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 0.2rem;
+}
+.card :is(button, .yearScroll):focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 2px;
+}

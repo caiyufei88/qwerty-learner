@@ -3,6 +3,7 @@ import WordCard from './WordCard'
 import Drawer from '@/components/Drawer'
 import Tooltip from '@/components/Tooltip'
 import { currentChapterAtom, currentDictInfoAtom, isReviewModeAtom } from '@/store'
+import { getChapterTitle } from '@/utils/dictionaryChapters'
 import { Dialog } from '@headlessui/react'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
 import { atom, useAtomValue } from 'jotai'
@@ -10,14 +11,12 @@ import { useContext, useState } from 'react'
 import ListIcon from '~icons/tabler/list'
 import IconX from '~icons/tabler/x'
 
-const currentDictTitle = atom((get) => {
+const currentDictTitle = atom(async (get) => {
   const isReviewMode = get(isReviewModeAtom)
+  const chapter = get(currentChapterAtom)
+  const dict = await get(currentDictInfoAtom)
 
-  if (isReviewMode) {
-    return `${get(currentDictInfoAtom).name} 错题复习`
-  } else {
-    return `${get(currentDictInfoAtom).name} 第 ${get(currentChapterAtom) + 1} 章`
-  }
+  return `${dict.name} ${isReviewMode ? '错题复习' : getChapterTitle(dict, chapter)}`
 })
 
 export default function WordList() {

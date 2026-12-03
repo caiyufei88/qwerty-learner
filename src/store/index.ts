@@ -1,30 +1,25 @@
 import atomForConfig from './atomForConfig'
 import { reviewInfoAtom } from './reviewInfoAtom'
-import { DISMISS_START_CARD_DATE_KEY, defaultFontSizeConfig } from '@/constants'
-import { idDictionaryMap } from '@/resources/dictionary'
+import { DISMISS_START_CARD_DATE_KEY, MAX_TRANSLATION_FONT_SIZE, defaultFontSizeConfig } from '@/constants'
+import { dictionaries, idDictionaryMap } from '@/resources/dictionary'
 import { correctSoundResources, keySoundResources, wrongSoundResources } from '@/resources/soundResource'
-import type {
-  Dictionary,
-  InfoPanelState,
-  LoopWordTimesOption,
-  PhoneticType,
-  PronunciationType,
-  WordDictationOpenBy,
-  WordDictationType,
-} from '@/typings'
+import type { Dictionary, InfoPanelState, LoopWordTimesOption, PhoneticType, PronunciationType, WordDictationType } from '@/typings'
 import type { ReviewRecord } from '@/utils/db/record'
+import { listLocalWordBooks } from '@/utils/localWordBooks'
+import { liveQuery } from 'dexie'
 import { atom } from 'jotai'
-import { atomWithStorage } from 'jotai/utils'
+import { atomWithObservable, atomWithStorage } from 'jotai/utils'
 
 export const currentDictIdAtom = atomWithStorage('currentDict', 'cet4')
-export const currentDictInfoAtom = atom<Dictionary>((get) => {
+const localWordBooksAtom = atomWithObservable(() => liveQuery(listLocalWordBooks))
+export const dictionaryListAtom = atom(async (get) => [...(await get(localWordBooksAtom)), ...dictionaries])
+export const dictionaryMapAtom = atom(async (get) => {
+  const books = await get(dictionaryListAtom)
+  return Object.fromEntries(books.map((book) => [book.id, book])) as Record<string, Dictionary>
+})
+export const currentDictInfoAtom = atom(async (get) => {
   const id = get(currentDictIdAtom)
-  let dict = idDictionaryMap[id]
-  // 如果 dict 不存在，则返回 cet4. Typing 中会检查 DictId 是否存在，如果不存在则会重置为 cet4
-  if (!dict) {
-    dict = idDictionaryMap.cet4
-  }
-  return dict
+  return (await get(dictionaryMapAtom))[id] ?? idDictionaryMap.cet4
 })
 
 export const currentChapterAtom = atomWithStorage('currentChapter', 0)
@@ -60,7 +55,16 @@ export const pronunciationConfigAtom = atomForConfig('pronunciation', {
   rate: 1,
 })
 
-export const fontSizeConfigAtom = atomForConfig('fontsize', defaultFontSizeConfig)
+export const fontSizeConfigAtom = atomForConfig('fontsize', defaultFontSizeConfig, (config) => {
+  if (config.translationFontVersion === defaultFontSizeConfig.translationFontVersion) return config
+  return {
+    ...config,
+    translateFont: Number.isFinite(config.translateFont)
+      ? Math.min(config.translateFont + 8, MAX_TRANSLATION_FONT_SIZE)
+      : defaultFontSizeConfig.translateFont,
+    translationFontVersion: defaultFontSizeConfig.translationFontVersion,
+  }
+})
 
 export const pronunciationIsOpenAtom = atom((get) => get(pronunciationConfigAtom).isOpen)
 
@@ -73,6 +77,8 @@ export const randomConfigAtom = atomForConfig('randomConfig', {
 export const isShowPrevAndNextWordAtom = atomWithStorage('isShowPrevAndNextWord', true)
 
 export const isIgnoreCaseAtom = atomWithStorage('isIgnoreCase', true)
+
+export const typingDelayMsAtom = atomWithStorage('typingDelayMs', 1000)
 
 export const isShowAnswerOnHoverAtom = atomWithStorage('isShowAnswerOnHover', true)
 
@@ -105,7 +111,6 @@ export const infoPanelStateAtom = atom<InfoPanelState>({
 export const wordDictationConfigAtom = atomForConfig('wordDictationConfig', {
   isOpen: false,
   type: 'hideAll' as WordDictationType,
-  openBy: 'auto' as WordDictationOpenBy,
 })
 
 export const dismissStartCardDateAtom = atomWithStorage<Date | null>(DISMISS_START_CARD_DATE_KEY, null)

@@ -1,36 +1,48 @@
 import Layout from '../../components/Layout'
+import { localDay } from './components/DailyPlan/progress'
+import { enablePetAudio, petEffectsAtom, playPetSound, setPetEffectsEnabled } from './components/DailyPlan/sound'
 import { DictChapterButton } from './components/DictChapterButton'
+import Progress from './components/Progress'
 import PronunciationSwitcher from './components/PronunciationSwitcher'
+import PronunciationToggles from './components/PronunciationToggles'
 import ResultScreen from './components/ResultScreen'
 import Speed from './components/Speed'
 import StartButton from './components/StartButton'
 import Switcher from './components/Switcher'
+import TaskSidebar from './components/TaskSidebar'
 import WordList from './components/WordList'
 import WordPanel from './components/WordPanel'
 import { useConfetti } from './hooks/useConfetti'
+import { useDailyPlan } from './hooks/useDailyPlan'
 import { useWordList } from './hooks/useWordList'
 import { TypingContext, TypingStateActionType, initialState, typingReducer } from './store'
-import { DonateCard } from '@/components/DonateCard'
 import Header from '@/components/Header'
 import Tooltip from '@/components/Tooltip'
-import { idDictionaryMap } from '@/resources/dictionary'
-import { currentChapterAtom, currentDictIdAtom, isReviewModeAtom, randomConfigAtom, reviewModeInfoAtom } from '@/store'
+import { currentChapterAtom, currentDictIdAtom, dictionaryMapAtom, isReviewModeAtom, randomConfigAtom, reviewModeInfoAtom } from '@/store'
 import { IsDesktop, isLegal } from '@/utils'
-import { useSaveChapterRecord } from '@/utils/db'
+import { recordDailyPracticeSecond, useSaveChapterRecord } from '@/utils/db'
 import { useMixPanelChapterLogUploader } from '@/utils/mixpanel'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import type React from 'react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Outlet, useMatch } from 'react-router-dom'
 import { useImmerReducer } from 'use-immer'
 
 const App: React.FC = () => {
   const [state, dispatch] = useImmerReducer(typingReducer, structuredClone(initialState))
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const { words } = useWordList()
+  const { dashboard, metrics } = useDailyPlan()
+  const isPracticePage = Boolean(useMatch('/'))
+  const isPetPage = Boolean(useMatch('/my-pet'))
+  const rewardKey = dashboard?.reward?.id
+  const announcedReward = useRef<string>()
 
   const [currentDictId, setCurrentDictId] = useAtom(currentDictIdAtom)
+  const dictionaryMap = useAtomValue(dictionaryMapAtom)
   const setCurrentChapter = useSetAtom(currentChapterAtom)
   const randomConfig = useAtomValue(randomConfigAtom)
+  const petEffects = useAtomValue(petEffectsAtom)
   const chapterLogUploader = useMixPanelChapterLogUploader(state)
   const saveChapterRecord = useSaveChapterRecord()
 
@@ -38,12 +50,32 @@ const App: React.FC = () => {
   const isReviewMode = useAtomValue(isReviewModeAtom)
 
   useEffect(() => {
+    if (!isPracticePage) dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
+  }, [dispatch, isPracticePage])
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', enablePetAudio)
+    window.addEventListener('keydown', enablePetAudio)
+    return () => {
+      window.removeEventListener('pointerdown', enablePetAudio)
+      window.removeEventListener('keydown', enablePetAudio)
+    }
+  }, [])
+
+  useEffect(() => {
+    setPetEffectsEnabled(petEffects)
+  }, [petEffects])
+
+  useEffect(() => {
+    if (rewardKey && announcedReward.current !== rewardKey) playPetSound('pop')
+    announcedReward.current = rewardKey
+  }, [rewardKey])
+
+  useEffect(() => {
     // 检测用户设备
     if (!IsDesktop()) {
       setTimeout(() => {
-        alert(
-          ' Qwerty Learner 目的为提高键盘工作者的英语输入效率，目前暂未适配移动端，希望您使用桌面端浏览器访问。如您使用的是 Ipad 等平板电脑设备，可以使用外接键盘使用本软件。',
-        )
+        alert('每天背会儿单词建议在桌面浏览器中使用。平板电脑可以连接外接键盘练习。')
       }, 500)
     }
   }, [])
@@ -51,12 +83,12 @@ const App: React.FC = () => {
   // 在组件挂载和currentDictId改变时，检查当前字典是否存在，如果不存在，则将其重置为默认值
   useEffect(() => {
     const id = currentDictId
-    if (!(id in idDictionaryMap)) {
+    if (!Object.hasOwn(dictionaryMap, id)) {
       setCurrentDictId('cet4')
       setCurrentChapter(0)
       return
     }
-  }, [currentDictId, setCurrentChapter, setCurrentDictId])
+  }, [currentDictId, dictionaryMap, setCurrentChapter, setCurrentDictId])
 
   const skipWord = useCallback(() => {
     dispatch({ type: TypingStateActionType.SKIP_WORD })
@@ -79,9 +111,14 @@ const App: React.FC = () => {
 
   useEffect(() => {
     // The result screen owns Enter and Space. A letter there must not resume the timer.
-    if (state.isTyping || state.isFinished) return
+    if (!isPracticePage || state.isTyping || state.isFinished) return
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof Element &&
+        e.target.closest('[role="dialog"], [data-task-sidebar], [role="switch"], [aria-haspopup="dialog"]:focus-visible')
+      )
+        return
       if (!isLoading && e.key !== 'Enter' && (isLegal(e.key) || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault()
         dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: true })
@@ -90,7 +127,7 @@ const App: React.FC = () => {
     window.addEventListener('keydown', onKeyDown)
 
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [state.isTyping, state.isFinished, isLoading, dispatch])
+  }, [state.isTyping, state.isFinished, isLoading, dispatch, isPracticePage])
 
   useEffect(() => {
     if (words !== undefined) {
@@ -117,56 +154,76 @@ const App: React.FC = () => {
   useEffect(() => {
     // 启动计时器
     let intervalId: number
-    if (state.isTyping) {
+    if (isPracticePage && state.isTyping && !state.isFinished) {
       intervalId = window.setInterval(() => {
         dispatch({ type: TypingStateActionType.TICK_TIMER })
+        void recordDailyPracticeSecond(localDay()).catch(console.error)
       }, 1000)
     }
     return () => clearInterval(intervalId)
-  }, [state.isTyping, dispatch])
+  }, [isPracticePage, state.isTyping, state.isFinished, dispatch])
 
   useConfetti(state.isFinished)
 
   return (
     <TypingContext.Provider value={{ state: state, dispatch }}>
-      {state.isFinished && <DonateCard />}
-      {state.isFinished && <ResultScreen />}
-      <Layout>
-        <Header>
-          <DictChapterButton />
-          <PronunciationSwitcher />
-          <Switcher />
-          <StartButton isLoading={isLoading} />
-          <Tooltip content="跳过该词">
-            <button
-              className={`${
-                state.isShowSkip ? 'bg-orange-400' : 'invisible w-0 bg-gray-300 px-0 opacity-0'
-              } my-btn-primary transition-all duration-300 `}
-              onClick={skipWord}
-            >
-              Skip
-            </button>
-          </Tooltip>
-        </Header>
-        <div className="container mx-auto flex h-full flex-1 flex-col items-center justify-center pb-5">
-          <div className="container relative mx-auto flex h-full flex-col items-center">
-            <div className="container flex flex-grow items-center justify-center">
-              {isLoading ? (
-                <div className="flex flex-col items-center justify-center ">
-                  <div
-                    className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid  border-indigo-400 border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]"
-                    role="status"
-                  ></div>
+      <div className="flex min-h-screen">
+        <TaskSidebar canFeed={Boolean(rewardKey)} />
+        <div className="relative min-w-0 flex-1">
+          {isPracticePage ? (
+            <>
+              {state.isFinished && <ResultScreen dailyMetrics={metrics} />}
+              <Layout>
+                <Header>
+                  <DictChapterButton />
+                  <PronunciationSwitcher />
+                  <PronunciationToggles />
+                  <Switcher />
+                  <StartButton isLoading={isLoading} />
+                  {state.isShowSkip && (
+                    <Tooltip content="跳过该词" className="shrink-0">
+                      <button type="button" className="my-btn-primary whitespace-nowrap bg-orange-400" onClick={skipWord}>
+                        下一词
+                      </button>
+                    </Tooltip>
+                  )}
+                </Header>
+                <div className="container mx-auto flex h-full flex-1 flex-col items-center justify-center pb-5">
+                  <div className="container relative mx-auto flex h-full flex-col items-center">
+                    <div className="container flex flex-grow items-center justify-center">
+                      {isLoading ? (
+                        <div className="flex flex-col items-center justify-center ">
+                          <div
+                            className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid  border-indigo-400 border-r-transparent align-[-0.125em] motion-reduce:animate-[spin_1.5s_linear_infinite]"
+                            role="status"
+                          ></div>
+                        </div>
+                      ) : (
+                        !state.isFinished && <WordPanel />
+                      )}
+                    </div>
+                    {!isLoading && !state.isFinished && (
+                      <div className="flex w-full flex-col items-center gap-5 px-4 pb-2">
+                        <Progress dailyMetrics={metrics} />
+                        <Speed bookId={currentDictId} day={localDay()} dailyMetrics={metrics} />
+                      </div>
+                    )}
+                  </div>
                 </div>
-              ) : (
-                !state.isFinished && <WordPanel />
-              )}
-            </div>
-            <Speed />
-          </div>
+              </Layout>
+              <WordList />
+            </>
+          ) : isPetPage ? (
+            <main>
+              <Outlet key={currentDictId} context={dashboard} />
+            </main>
+          ) : (
+            <Layout>
+              <Outlet context={dashboard} />
+            </Layout>
+          )}
         </div>
-      </Layout>
-      <WordList />
+      </div>
     </TypingContext.Provider>
   )
 }

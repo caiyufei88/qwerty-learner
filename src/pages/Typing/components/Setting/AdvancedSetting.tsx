@@ -1,7 +1,15 @@
 import SettingScroll from './SettingScroll'
 import styles from './index.module.css'
-import { isIgnoreCaseAtom, isShowAnswerOnHoverAtom, isShowPrevAndNextWordAtom, isTextSelectableAtom, randomConfigAtom } from '@/store'
+import {
+  isIgnoreCaseAtom,
+  isShowAnswerOnHoverAtom,
+  isShowPrevAndNextWordAtom,
+  isTextSelectableAtom,
+  randomConfigAtom,
+  typingDelayMsAtom,
+} from '@/store'
 import { Switch } from '@headlessui/react'
+import * as Slider from '@radix-ui/react-slider'
 import { useAtom } from 'jotai'
 import { useCallback } from 'react'
 
@@ -9,6 +17,7 @@ export default function AdvancedSetting() {
   const [randomConfig, setRandomConfig] = useAtom(randomConfigAtom)
   const [isShowPrevAndNextWord, setIsShowPrevAndNextWord] = useAtom(isShowPrevAndNextWordAtom)
   const [isIgnoreCase, setIsIgnoreCase] = useAtom(isIgnoreCaseAtom)
+  const [typingDelayMs, setTypingDelayMs] = useAtom(typingDelayMsAtom)
   const [isTextSelectable, setIsTextSelectable] = useAtom(isTextSelectableAtom)
   const [isShowAnswerOnHover, setIsShowAnswerOnHover] = useAtom(isShowAnswerOnHoverAtom)
 
@@ -86,6 +95,33 @@ export default function AdvancedSetting() {
             <span className="text-right text-xs font-normal leading-tight text-gray-600">{`忽略大小写已${
               isIgnoreCase ? '开启' : '关闭'
             }`}</span>
+          </div>
+        </div>
+        <div className={styles.section}>
+          <span className={styles.sectionLabel}>打字延迟</span>
+          <span className={styles.sectionDescription}>正确拼完一个单词后，停留片刻再切换。停留时间计入练习用时。</span>
+          <div className={styles.block}>
+            <span className={styles.blockLabel}>延迟时间</span>
+            <div className="flex h-5 w-full items-center justify-between">
+              <Slider.Root
+                value={[typingDelayMs]}
+                min={0}
+                max={2000}
+                step={100}
+                className="slider"
+                onValueChange={([value]) => setTypingDelayMs(value)}
+              >
+                <Slider.Track>
+                  <Slider.Range />
+                </Slider.Track>
+                <Slider.Thumb
+                  aria-label="打字延迟"
+                  aria-valuetext={`${(typingDelayMs / 1000).toFixed(1)} 秒`}
+                  className="block h-full w-full rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                />
+              </Slider.Root>
+              <span className="ml-4 w-10 text-xs font-normal text-gray-600">{(typingDelayMs / 1000).toFixed(1)}s</span>
+            </div>
           </div>
         </div>
         <div className={styles.section}>

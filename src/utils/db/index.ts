@@ -3,6 +3,7 @@ import { ChapterRecord, ReviewRecord, WordRecord } from './record'
 import { TypingContext, TypingStateActionType } from '@/pages/Typing/store'
 import type { TypingState } from '@/pages/Typing/store/type'
 import { currentChapterAtom, currentDictIdAtom, isReviewModeAtom } from '@/store'
+import dayjs from 'dayjs'
 import type { Table } from 'dexie'
 import Dexie from 'dexie'
 import { useAtomValue } from 'jotai'
@@ -12,6 +13,7 @@ class RecordDB extends Dexie {
   wordRecords!: Table<IWordRecord, number>
   chapterRecords!: Table<IChapterRecord, number>
   reviewRecords!: Table<IReviewRecord, number>
+  practiceTimes!: Table<{ day: string; seconds: number }, string>
 
   revisionDictRecords!: Table<IRevisionDictRecord, number>
   revisionWordRecords!: Table<IWordRecord, number>
@@ -31,6 +33,10 @@ class RecordDB extends Dexie {
       chapterRecords: '++id,timeStamp,dict,chapter,time,[dict+chapter]',
       reviewRecords: '++id,dict,createTime,isFinished',
     })
+    this.version(4).stores({
+      wordRecords: '++id,word,timeStamp,dict,chapter,wrongCount,[dict+chapter],attemptId',
+      practiceTimes: 'day',
+    })
   }
 }
 
@@ -40,6 +46,65 @@ db.wordRecords.mapToClass(WordRecord)
 db.chapterRecords.mapToClass(ChapterRecord)
 db.reviewRecords.mapToClass(ReviewRecord)
 
+export async function readDailyPracticeSeconds(day: string) {
+  const savedTime = await db.practiceTimes.get(day)
+  if (savedTime) return savedTime.seconds
+
+  const start = dayjs(day).startOf('day')
+  let seconds = 0
+  await db.chapterRecords
+    .where('timeStamp')
+    .between(start.unix(), start.add(1, 'day').startOf('day').unix(), true, false)
+    .each((record) => {
+      if (!record.attemptId) seconds += record.time
+    })
+  return seconds
+}
+
+export async function recordDailyPracticeSecond(day: string) {
+  await db.transaction('rw', db.practiceTimes, db.chapterRecords, async () => {
+    const seconds = await readDailyPracticeSeconds(day)
+    await db.practiceTimes.put({ day, seconds: seconds + 1 })
+  })
+}
+
+export async function resetBookPracticeRecords(dict: string, day: string) {
+  await db.transaction('rw', [db.practiceTimes, db.chapterRecords, db.wordRecords, db.reviewRecords], async () => {
+    await db.practiceTimes.put({ day, seconds: 0 })
+    await db.chapterRecords.where('dict').equals(dict).delete()
+    await db.reviewRecords.where('dict').equals(dict).delete()
+    await db.wordRecords
+      .where('dict')
+      .equals(dict)
+      .and(({ inErrorBook, wrongCount }) => inErrorBook === false || !wrongCount)
+      .delete()
+  })
+}
+
+export async function readBookInputCounts(dict: string) {
+  const counts = { correct: 0, wrong: 0 }
+  await db.chapterRecords
+    .where('dict')
+    .equals(dict)
+    .each(({ correctCount, wrongCount }) => {
+      counts.correct += correctCount
+      counts.wrong += wrongCount
+    })
+  return counts
+}
+
+export async function addAttemptMistakesToErrorBook(attemptId: string, wrongWords: string[]) {
+  const mistakes = db.wordRecords
+    .where('attemptId')
+    .equals(attemptId)
+    .and((record) => record.wrongCount > 0)
+  await db.transaction('rw', db.wordRecords, async () => {
+    const recordedWords = new Set((await mistakes.toArray()).map(({ word }) => word))
+    if (wrongWords.some((word) => !recordedWords.has(word))) throw new Error('本次错词记录尚未保存')
+    await mistakes.modify({ inErrorBook: true })
+  })
+}
+
 export function useSaveChapterRecord() {
   const currentChapter = useAtomValue(currentChapterAtom)
   const isRevision = useAtomValue(isReviewModeAtom)
@@ -48,12 +113,12 @@ export function useSaveChapterRecord() {
   const saveChapterRecord = useCallback(
     (typingState: TypingState) => {
       const {
-        chapterData: { correctCount, wrongCount, userInputLogs, wordCount, words, wordRecordIds },
+        chapterData: { attemptId, correctCount, wrongCount, userInputLogs, wordCount, words, wordRecordIds },
         timerData: { time },
       } = typingState
       const correctWordIndexes = userInputLogs.filter((log) => log.correctCount > 0 && log.wrongCount === 0).map((log) => log.index)
 
-      const chapterRecord = new ChapterRecord(
+      const chapterRecord: IChapterRecord = new ChapterRecord(
         dictID,
         isRevision ? -1 : currentChapter,
         time,
@@ -64,6 +129,7 @@ export function useSaveChapterRecord() {
         words.length,
         wordRecordIds ?? [],
       )
+      chapterRecord.attemptId = attemptId
       db.chapterRecords.add(chapterRecord)
     },
     [currentChapter, dictID, isRevision],
@@ -82,7 +148,9 @@ export function useSaveWordRecord() {
   const currentChapter = useAtomValue(currentChapterAtom)
   const dictID = useAtomValue(currentDictIdAtom)
 
-  const { dispatch } = useContext(TypingContext) ?? {}
+  const context = useContext(TypingContext)
+  const dispatch = context?.dispatch
+  const attemptId = context?.state.chapterData.attemptId
 
   const saveWordRecord = useCallback(
     async ({
@@ -102,7 +170,9 @@ export function useSaveWordRecord() {
         timing.push(diff)
       }
 
-      const wordRecord = new WordRecord(word, dictID, isRevision ? -1 : currentChapter, timing, wrongCount, letterMistake)
+      const wordRecord: IWordRecord = new WordRecord(word, dictID, isRevision ? -1 : currentChapter, timing, wrongCount, letterMistake)
+      wordRecord.attemptId = attemptId
+      wordRecord.inErrorBook = false
 
       let dbID = -1
       try {
@@ -115,7 +185,7 @@ export function useSaveWordRecord() {
         dispatch({ type: TypingStateActionType.SET_IS_SAVING_RECORD, payload: false })
       }
     },
-    [currentChapter, dictID, dispatch, isRevision],
+    [attemptId, currentChapter, dictID, dispatch, isRevision],
   )
 
   return saveWordRecord

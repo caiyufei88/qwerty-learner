@@ -65,13 +65,16 @@ export default function usePronunciationSound(word: string, isLoop?: boolean) {
   const pronunciationConfig = useAtomValue(pronunciationConfigAtom)
   const loop = useMemo(() => (typeof isLoop === 'boolean' ? isLoop : pronunciationConfig.isLoop), [isLoop, pronunciationConfig.isLoop])
   const [isPlaying, setIsPlaying] = useState(false)
+  const [failedSource, setFailedSource] = useState<string>()
+  const src = generateWordSoundSrc(word, pronunciationConfig.type)
 
-  const [play, { stop, sound }] = useSound(generateWordSoundSrc(word, pronunciationConfig.type), {
+  const [play, { stop, sound }] = useSound(src, {
     html5: true,
     format: ['mp3'],
     loop,
     volume: pronunciationConfig.volume,
-    rate: pronunciationConfig.rate,
+    playbackRate: pronunciationConfig.rate,
+    onloaderror: () => setFailedSource(src),
   } as HookOptions)
 
   useEffect(() => {
@@ -87,6 +90,7 @@ export default function usePronunciationSound(word: string, isLoop?: boolean) {
     unListens.push(addHowlListener(sound, 'play', () => setIsPlaying(true)))
     unListens.push(addHowlListener(sound, 'end', () => setIsPlaying(false)))
     unListens.push(addHowlListener(sound, 'pause', () => setIsPlaying(false)))
+    unListens.push(addHowlListener(sound, 'stop', () => setIsPlaying(false)))
     unListens.push(addHowlListener(sound, 'playerror', () => setIsPlaying(false)))
 
     return () => {
@@ -96,7 +100,7 @@ export default function usePronunciationSound(word: string, isLoop?: boolean) {
     }
   }, [sound])
 
-  return { play, stop, isPlaying }
+  return { play, stop, isPlaying, sound, loop, loadFailed: src === '' || failedSource === src }
 }
 
 export function usePrefetchPronunciationSound(word: string | undefined) {
