@@ -304,7 +304,21 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   const originalWords = Array.from({ length: 20 }, (_, index) => `word${String.fromCharCode(97 + index)}`).concat('cat')
 
   await page.goto('/import-words')
-  await page.getByRole('button', { name: 'CSV', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'CSV', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('link', { name: '怎么生成 CSV？' }).click()
+  await expect(page.getByText('支持 Skill 的平台包括 WorkBuddy、Kimi、DeepSeek、MiniMax、Codex、Claude Code 等。')).toBeVisible()
+  for (const [name, filename] of [
+    ['词表转 CSV', 'vocabulary-to-csv.zip'],
+    ['标记词转 CSV', 'marked-words-to-csv.zip'],
+  ]) {
+    const skill = page.getByRole('link', { name: `下载「${name}」Skill` })
+    const photo = skill.locator('..').getByRole('img')
+    await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
+    const downloadPromise = page.waitForEvent('download')
+    await skill.click()
+    expect((await downloadPromise).suggestedFilename()).toBe(filename)
+  }
+  await page.getByRole('link', { name: '返回导入单词' }).click()
   await page.getByLabel('单词表 CSV').setInputFiles(csv('原词单', originalWords))
   await page.getByLabel('词书名称', { exact: true }).fill('阅读词书')
   await page.getByRole('button', { name: '保存到我的词书' }).click()

@@ -1,3 +1,4 @@
+import CsvImportGuide from './CsvImportGuide'
 import type { DraftWord } from './vocabulary'
 import { compileWordBook, isValidWordName, readVocabularyCsv } from './vocabulary'
 import Footer from '@/components/Footer'
@@ -45,8 +46,10 @@ export default function ImportWordsPage() {
   const targetBook = useAtomValue(dictionaryMapAtom)[targetBookId ?? '']
   const existingBook = targetBook && isLocalWordBook(targetBook.url) ? targetBook : undefined
   const backUrl = existingBook ? `/gallery?show=my-books&book=${encodeURIComponent(existingBook.id)}` : '/gallery'
+  const importUrl = targetBookId ? `/import-words?book=${encodeURIComponent(targetBookId)}` : '/import-words'
+  const guideUrl = `${importUrl}${targetBookId ? '&' : '?'}csv-guide`
   const { mutate } = useSWRConfig()
-  const [source, setSource] = useState<'images' | 'csv'>(targetBookId ? 'csv' : 'images')
+  const [source, setSource] = useState<'images' | 'csv'>('csv')
   const [photos, setPhotos] = useState<Photo[]>([])
   const [previewId, setPreviewId] = useState('')
   const [drafts, setDrafts] = useState<DraftSet[]>([{ id: manualSetId, name: '', rows: [] }])
@@ -211,6 +214,8 @@ export default function ImportWordsPage() {
     }
   }
 
+  if (params.has('csv-guide')) return <CsvImportGuide returnTo={importUrl} returnLabel={targetBookId ? '返回追加词单' : '返回导入单词'} />
+
   return (
     <div className="flex min-h-screen flex-col bg-indigo-50/40 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 pb-10 pt-7 sm:px-8 sm:pt-9">
@@ -367,6 +372,12 @@ export default function ImportWordsPage() {
                 <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                   可以一次选择多个 CSV。第一列填英文，第二列填释义。
                 </p>
+                <Link
+                  to={guideUrl}
+                  className="mt-3 inline-block text-sm font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+                >
+                  怎么生成 CSV？
+                </Link>
               </>
             )}
           </section>
