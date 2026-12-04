@@ -6,7 +6,13 @@ import { findCommonValues } from '@/utils'
 import { useAtomValue } from 'jotai'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-export default function DictionaryGroup({ groupedDictsByTag }: { groupedDictsByTag: Record<string, Dictionary[]> }) {
+type Props = {
+  groupedDictsByTag: Record<string, Dictionary[]>
+  selectedBookId: string
+  onSelectBook: (id: string) => void
+}
+
+export default function DictionaryGroup({ groupedDictsByTag, selectedBookId, onSelectBook }: Props) {
   const tagList = useMemo(() => Object.keys(groupedDictsByTag), [groupedDictsByTag])
   const [currentTag, setCurrentTag] = useState(tagList.length > 0 ? tagList[0] : '')
   const currentDictInfo = useAtomValue(currentDictInfoAtom)
@@ -23,11 +29,19 @@ export default function DictionaryGroup({ groupedDictsByTag }: { groupedDictsByT
   }, [currentDictInfo.tags, tagList])
 
   return (
-    <div>
+    <div className="w-full">
       <DictTagSwitcher tagList={tagList} currentTag={currentTag} onChangeCurrentTag={onChangeCurrentTag} />
-      <div className="mt-8 grid gap-x-5 gap-y-10 px-1 pb-4 sm:grid-cols-1 md:grid-cols-2 dic3:grid-cols-3 dic4:grid-cols-4">
+      <div className="mt-8 grid w-full grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-x-5 gap-y-10 px-1 pb-4">
         {currentTag && groupedDictsByTag[currentTag] ? (
-          groupedDictsByTag[currentTag].map((dict) => <DictionaryComponent key={dict.id} dictionary={dict} />)
+          groupedDictsByTag[currentTag].map((dict) => (
+            <DictionaryComponent
+              key={dict.id}
+              dictionary={dict}
+              isPicked={selectedBookId === dict.id}
+              onSelect={() => onSelectBook(dict.id)}
+              onDeselect={() => onSelectBook('')}
+            />
+          ))
         ) : (
           <div className="col-span-full text-center text-gray-500">当前分类下没有可用的词典</div>
         )}

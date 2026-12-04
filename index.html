@@ -2,6 +2,20 @@
 <html lang="zh-Hans">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Keep the WorkBuddy consent link out of the URL before analytics starts.
+      function captureWorkBuddyAuthorization() {
+        if (/^#workbuddy-authorize=[a-f0-9-]{36}[.][a-f0-9]{48}$/.test(window.location.hash)) {
+          try {
+            window.sessionStorage.setItem('qwerty-workbuddy-approval-link', window.location.hash)
+          } catch {}
+          window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+          window.dispatchEvent(new Event('workbuddy-authorization'))
+        }
+      }
+      captureWorkBuddyAuthorization()
+      window.addEventListener('hashchange', captureWorkBuddyAuthorization)
+    </script>
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-3FTEQXFKNF"></script>
     <script>
       window.dataLayer = window.dataLayer || []

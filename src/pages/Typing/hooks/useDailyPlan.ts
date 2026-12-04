@@ -1,26 +1,25 @@
 import { localDay, readDailyPlan } from '../components/DailyPlan/progress'
 import type { PracticeMode } from '../components/DailyPlan/progress'
-import { currentDictInfoAtom } from '@/store'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useAtomValue } from 'jotai'
 import { useEffect, useState } from 'react'
 
 export type DailyPlanDashboard = Awaited<ReturnType<typeof readDailyPlan>>
 export type DailyPracticeMetrics = Record<PracticeMode, { text: string; percentage: number | null }>
 
 function practiceMetric(count?: number, target?: number) {
+  if (count === undefined) return { text: '—', percentage: null }
+  if (!target) return { text: String(count), percentage: null }
   return {
-    text: count === undefined ? '—' : `${count}/${target ?? '—'}`,
-    percentage: count === undefined || !target ? null : Math.min(100, Math.round((count / target) * 100)),
+    text: `${count}/${target}`,
+    percentage: Math.min(100, Math.round((count / target) * 100)),
   }
 }
 
 export function useDailyPlan() {
-  const book = useAtomValue(currentDictInfoAtom)
   const [calendarDay, setCalendarDay] = useState(localDay)
   const [refreshCount, setRefreshCount] = useState(0)
-  const snapshot = useLiveQuery(() => readDailyPlan(localDay(), book.id), [calendarDay, book.id, refreshCount])
-  const dashboard = snapshot?.day === localDay() && snapshot.currentBookId === book.id ? snapshot : undefined
+  const snapshot = useLiveQuery(() => readDailyPlan(calendarDay), [calendarDay, refreshCount])
+  const dashboard = snapshot?.day === localDay() ? snapshot : undefined
 
   useEffect(() => {
     const timer = window.setInterval(() => setCalendarDay(localDay()), 12000)

@@ -10,6 +10,7 @@ import * as XLSX from 'xlsx'
 
 type ExportCSVProps = {
   renderRecords: groupedWordRecords[]
+  favorites?: boolean
 }
 
 const formatTimestamp = (date: Date) => {
@@ -23,7 +24,7 @@ const formatTimestamp = (date: Date) => {
   return `${year}-${month}-${day} ${hours}-${minutes}-${seconds}`
 }
 
-const ExportCSV: FC<ExportCSVProps> = ({ renderRecords }) => {
+const ExportCSV: FC<ExportCSVProps> = ({ renderRecords, favorites = false }) => {
   const [isExporting, setIsExporting] = useState(false)
   const dictionaryMap = useAtomValue(dictionaryMapAtom)
 
@@ -33,6 +34,7 @@ const ExportCSV: FC<ExportCSVProps> = ({ renderRecords }) => {
     try {
       const dictUrls: string[] = []
       renderRecords.forEach((item) => {
+        if (item.favorite) return
         const dictInfo = dictionaryMap[item.dict]
         if (dictInfo?.url && !dictUrls.includes(dictInfo.url)) {
           dictUrls.push(dictInfo.url)
@@ -51,10 +53,16 @@ const ExportCSV: FC<ExportCSVProps> = ({ renderRecords }) => {
 
       const dictDataResults = await Promise.all(dictDataPromises)
       const dictDataMap = new Map(dictDataResults.map((result) => [result.url, result.data]))
-      const exportData: Array<{ 单词: string; 释义: string; 错误次数: number; 词典: string }> = []
-
-      renderRecords.forEach((item) => {
+      const exportData = renderRecords.map((item) => {
         const dictInfo = dictionaryMap[item.dict]
+        if (item.favorite) {
+          return {
+            单词: item.word,
+            释义: item.favorite.word.trans.join('；'),
+            收藏时间: new Date(item.favorite.addedAt).toLocaleDateString('zh-CN'),
+            词典: dictInfo?.name ?? item.favorite.dictName,
+          }
+        }
         let translation = ''
 
         if (dictInfo?.url && dictDataMap.has(dictInfo.url)) {
@@ -63,18 +71,18 @@ const ExportCSV: FC<ExportCSVProps> = ({ renderRecords }) => {
           translation = word ? word.trans.join('；') : ''
         }
 
-        exportData.push({
+        return {
           单词: item.word,
           释义: translation,
           错误次数: item.wrongCount,
           词典: dictInfo?.name || item.dict,
-        })
+        }
       })
 
       const worksheet = XLSX.utils.json_to_sheet(exportData)
       const csv = XLSX.utils.sheet_to_csv(worksheet)
       const blob = new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' })
-      saveAs(blob, `ErrorBook_${formatTimestamp(new Date())}.csv`)
+      saveAs(blob, `${favorites ? 'FavoriteWords' : 'ErrorBook'}_${formatTimestamp(new Date())}.csv`)
     } catch (error) {
       console.error('Export failed:', error)
       window.alert('导出失败，请重试')

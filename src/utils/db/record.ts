@@ -1,5 +1,5 @@
 import { getUTCUnixTimestamp } from '../index'
-import type { Word } from '@/typings'
+import type { PracticeWord } from '@/typings'
 
 export interface IWordRecord {
   attemptId?: string
@@ -128,7 +128,7 @@ export interface IReviewRecord {
   // 是否已经完成
   isFinished: boolean
   // 单词列表, 根据复习算法生成和修改，可能会有重复值
-  words: Word[]
+  words: PracticeWord[]
 }
 
 export class ReviewRecord implements IReviewRecord {
@@ -137,9 +137,9 @@ export class ReviewRecord implements IReviewRecord {
   index: number
   createTime: number
   isFinished: boolean
-  words: Word[]
+  words: PracticeWord[]
 
-  constructor(dict: string, words: Word[]) {
+  constructor(dict: string, words: PracticeWord[]) {
     this.dict = dict
     this.index = 0
     this.createTime = getUTCUnixTimestamp()

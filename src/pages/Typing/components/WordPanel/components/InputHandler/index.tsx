@@ -1,21 +1,20 @@
 import KeyEventHandler from '../KeyEventHandler'
 import TextAreaHandler from '../TextAreaHandler'
-import { currentDictInfoAtom } from '@/store'
-import { useAtomValue } from 'jotai'
+import type { LanguageType } from '@/typings'
 import type { FormEvent } from 'react'
 import { useMemo } from 'react'
 
 export default function InputHandler({
   updateInput,
   onImeText,
+  language,
 }: {
   updateInput: (updateObj: WordUpdateAction) => void
   onImeText?: () => void
+  language: LanguageType
 }) {
-  const dictInfo = useAtomValue(currentDictInfoAtom)
-
   const handler = useMemo(() => {
-    switch (dictInfo.language) {
+    switch (language) {
       case 'en':
       case 'de':
       case 'romaji':
@@ -23,7 +22,7 @@ export default function InputHandler({
       default:
         return <TextAreaHandler updateInput={updateInput} />
     }
-  }, [dictInfo.language, onImeText, updateInput])
+  }, [language, onImeText, updateInput])
 
   return <>{handler}</>
 }

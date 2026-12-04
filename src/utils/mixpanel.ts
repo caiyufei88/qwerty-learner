@@ -1,5 +1,6 @@
 import type { TypingState } from '@/pages/Typing/store/type'
 import {
+  collectionReviewNameAtom,
   currentChapterAtom,
   currentDictInfoAtom,
   isOpenDarkModeAtom,
@@ -160,6 +161,7 @@ export function useMixPanelWordLogUploader(typingState: TypingState) {
 export function useMixPanelChapterLogUploader(typingState: TypingState) {
   const currentChapter = useAtomValue(currentChapterAtom)
   const { name: dictName } = useAtomValue(currentDictInfoAtom)
+  const collectionReviewName = useAtomValue(collectionReviewNameAtom)
   const isDarkMode = useAtomValue(isOpenDarkModeAtom)
   const keySoundsConfig = useAtomValue(keySoundsConfigAtom)
   const phoneticConfig = useAtomValue(phoneticConfigAtom)
@@ -174,8 +176,8 @@ export function useMixPanelChapterLogUploader(typingState: TypingState) {
       countInput: typingState.chapterData.correctCount + typingState.chapterData.wrongCount,
       countTypo: typingState.chapterData.wrongCount,
       countCorrect: typingState.chapterData.correctCount,
-      chapter: (currentChapter + 1).toString(),
-      wordlist: dictName,
+      chapter: collectionReviewName ? '0' : (currentChapter + 1).toString(),
+      wordlist: collectionReviewName ?? dictName,
       modeDictation: wordDictationConfig.isOpen,
       modeDark: isDarkMode,
       modeShuffle: randomConfig.isOpen,
@@ -190,6 +192,7 @@ export function useMixPanelChapterLogUploader(typingState: TypingState) {
     typingState,
     currentChapter,
     dictName,
+    collectionReviewName,
     isDarkMode,
     keySoundsConfig.isOpen,
     phoneticConfig.isOpen,

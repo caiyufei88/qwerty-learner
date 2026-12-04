@@ -60,9 +60,16 @@
   border-radius: 0.9rem;
   background: #fcfbf6;
 }
+.sectionTitle {
+  font-size: 1rem;
+  font-weight: 750;
+}
+.estimateSection {
+  margin-top: 0.85rem;
+}
 .planFields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
 @container word-plan (max-width: 30rem) {

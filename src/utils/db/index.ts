@@ -1,8 +1,9 @@
+import type { FavoriteWord, FavoriteWordKey } from './favorite-words'
 import type { IChapterRecord, IReviewRecord, IRevisionDictRecord, IWordRecord, LetterMistakes } from './record'
 import { ChapterRecord, ReviewRecord, WordRecord } from './record'
 import { TypingContext, TypingStateActionType } from '@/pages/Typing/store'
 import type { TypingState } from '@/pages/Typing/store/type'
-import { currentChapterAtom, currentDictIdAtom, isReviewModeAtom } from '@/store'
+import { currentChapterAtom, currentDictIdAtom, isReviewModeAtom, reviewModeInfoAtom } from '@/store'
 import dayjs from 'dayjs'
 import type { Table } from 'dexie'
 import Dexie from 'dexie'
@@ -14,6 +15,7 @@ class RecordDB extends Dexie {
   chapterRecords!: Table<IChapterRecord, number>
   reviewRecords!: Table<IReviewRecord, number>
   practiceTimes!: Table<{ day: string; seconds: number }, string>
+  favoriteWords!: Table<FavoriteWord, FavoriteWordKey>
 
   revisionDictRecords!: Table<IRevisionDictRecord, number>
   revisionWordRecords!: Table<IWordRecord, number>
@@ -36,6 +38,9 @@ class RecordDB extends Dexie {
     this.version(4).stores({
       wordRecords: '++id,word,timeStamp,dict,chapter,wrongCount,[dict+chapter],attemptId',
       practiceTimes: 'day',
+    })
+    this.version(5).stores({
+      favoriteWords: '[userId+dict+word.name],userId',
     })
   }
 }
@@ -107,8 +112,9 @@ export async function addAttemptMistakesToErrorBook(attemptId: string, wrongWord
 
 export function useSaveChapterRecord() {
   const currentChapter = useAtomValue(currentChapterAtom)
-  const isRevision = useAtomValue(isReviewModeAtom)
-  const dictID = useAtomValue(currentDictIdAtom)
+  const { isReviewMode, collection } = useAtomValue(reviewModeInfoAtom)
+  const currentDictId = useAtomValue(currentDictIdAtom)
+  const dictID = collection ?? currentDictId
 
   const saveChapterRecord = useCallback(
     (typingState: TypingState) => {
@@ -120,7 +126,7 @@ export function useSaveChapterRecord() {
 
       const chapterRecord: IChapterRecord = new ChapterRecord(
         dictID,
-        isRevision ? -1 : currentChapter,
+        isReviewMode ? -1 : currentChapter,
         time,
         correctCount,
         wrongCount,
@@ -132,7 +138,7 @@ export function useSaveChapterRecord() {
       chapterRecord.attemptId = attemptId
       db.chapterRecords.add(chapterRecord)
     },
-    [currentChapter, dictID, isRevision],
+    [currentChapter, dictID, isReviewMode],
   )
 
   return saveChapterRecord
@@ -143,10 +149,9 @@ export type WordKeyLogger = {
   letterMistake: LetterMistakes
 }
 
-export function useSaveWordRecord() {
+export function useSaveWordRecord(dictID: string) {
   const isRevision = useAtomValue(isReviewModeAtom)
   const currentChapter = useAtomValue(currentChapterAtom)
-  const dictID = useAtomValue(currentDictIdAtom)
 
   const context = useContext(TypingContext)
   const dispatch = context?.dispatch

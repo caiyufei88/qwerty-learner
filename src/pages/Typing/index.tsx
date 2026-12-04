@@ -25,16 +25,19 @@ import { useMixPanelChapterLogUploader } from '@/utils/mixpanel'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Outlet, useMatch } from 'react-router-dom'
+import { Outlet, useLocation, useMatch } from 'react-router-dom'
 import { useImmerReducer } from 'use-immer'
 
 const App: React.FC = () => {
   const [state, dispatch] = useImmerReducer(typingReducer, structuredClone(initialState))
   const [isLoading, setIsLoading] = useState<boolean>(true)
+  const [isPracticeFocused, setIsPracticeFocused] = useState(() => !document.hidden && document.hasFocus())
   const { words } = useWordList()
   const { dashboard, metrics } = useDailyPlan()
   const isPracticePage = Boolean(useMatch('/'))
   const isPetPage = Boolean(useMatch('/my-pet'))
+  const location = useLocation()
+  const pendingCollectionStart = useRef(location.state?.startCollectionReview === true)
   const rewardKey = dashboard?.reward?.id
   const announcedReward = useRef<string>()
 
@@ -95,15 +98,23 @@ const App: React.FC = () => {
   }, [dispatch])
 
   useEffect(() => {
-    const onBlur = () => {
-      dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
-    }
+    if (!isPracticePage) return
+
+    // Focus changes stop the practice timer without changing the user's Start/Pause state.
+    const onFocus = () => setIsPracticeFocused(!document.hidden)
+    const onBlur = () => setIsPracticeFocused(false)
+    const onVisibilityChange = () => setIsPracticeFocused(!document.hidden && document.hasFocus())
+    onVisibilityChange()
+    window.addEventListener('focus', onFocus)
     window.addEventListener('blur', onBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
 
     return () => {
+      window.removeEventListener('focus', onFocus)
       window.removeEventListener('blur', onBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [dispatch])
+  }, [isPracticePage])
 
   useEffect(() => {
     state.chapterData.words?.length > 0 ? setIsLoading(false) : setIsLoading(true)
@@ -135,8 +146,12 @@ const App: React.FC = () => {
 
       dispatch({
         type: TypingStateActionType.SETUP_CHAPTER,
-        payload: { words, shouldShuffle: randomConfig.isOpen, initialIndex },
+        payload: { words, shouldShuffle: randomConfig.isOpen && !reviewModeInfo.collection, initialIndex },
       })
+      if (pendingCollectionStart.current && reviewModeInfo.collection && words.length > 0) {
+        pendingCollectionStart.current = false
+        dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: true })
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [words])
@@ -154,26 +169,26 @@ const App: React.FC = () => {
   useEffect(() => {
     // 启动计时器
     let intervalId: number
-    if (isPracticePage && state.isTyping && !state.isFinished) {
+    if (isPracticePage && isPracticeFocused && state.isTyping && !state.isFinished) {
       intervalId = window.setInterval(() => {
         dispatch({ type: TypingStateActionType.TICK_TIMER })
         void recordDailyPracticeSecond(localDay()).catch(console.error)
       }, 1000)
     }
     return () => clearInterval(intervalId)
-  }, [isPracticePage, state.isTyping, state.isFinished, dispatch])
+  }, [isPracticePage, isPracticeFocused, state.isTyping, state.isFinished, dispatch])
 
   useConfetti(state.isFinished)
 
   return (
     <TypingContext.Provider value={{ state: state, dispatch }}>
       <div className="flex min-h-screen">
-        <TaskSidebar canFeed={Boolean(rewardKey)} />
+        <TaskSidebar canFeed={Boolean(dashboard?.canFeed)} />
         <div className="relative min-w-0 flex-1">
           {isPracticePage ? (
             <>
               {state.isFinished && <ResultScreen dailyMetrics={metrics} />}
-              <Layout>
+              <Layout className="pb-1">
                 <Header>
                   <DictChapterButton />
                   <PronunciationSwitcher />
@@ -188,7 +203,7 @@ const App: React.FC = () => {
                     </Tooltip>
                   )}
                 </Header>
-                <div className="container mx-auto flex h-full flex-1 flex-col items-center justify-center pb-5">
+                <div className="container mx-auto flex h-full flex-1 flex-col items-center justify-center pb-1">
                   <div className="container relative mx-auto flex h-full flex-col items-center">
                     <div className="container flex flex-grow items-center justify-center">
                       {isLoading ? (
@@ -199,13 +214,13 @@ const App: React.FC = () => {
                           ></div>
                         </div>
                       ) : (
-                        !state.isFinished && <WordPanel />
+                        !state.isFinished && <WordPanel isPracticeFocused={isPracticeFocused} />
                       )}
                     </div>
                     {!isLoading && !state.isFinished && (
-                      <div className="flex w-full flex-col items-center gap-5 px-4 pb-2">
+                      <div className="flex w-full flex-col items-center gap-3 px-4">
                         <Progress dailyMetrics={metrics} />
-                        <Speed bookId={currentDictId} day={localDay()} dailyMetrics={metrics} />
+                        <Speed bookId={reviewModeInfo.collection ?? currentDictId} day={localDay()} dailyMetrics={metrics} />
                       </div>
                     )}
                   </div>
@@ -215,7 +230,7 @@ const App: React.FC = () => {
             </>
           ) : isPetPage ? (
             <main>
-              <Outlet key={currentDictId} context={dashboard} />
+              <Outlet context={dashboard} />
             </main>
           ) : (
             <Layout>

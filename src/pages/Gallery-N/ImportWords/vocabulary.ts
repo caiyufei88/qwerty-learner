@@ -48,34 +48,94 @@ export function parseVocabularyText(text: string): DraftWord[] {
 }
 
 export async function readVocabularyCsv(file: File): Promise<DraftWord[]> {
+  return vocabularyFromColumns(await readDelimitedRows(await file.text()))
+}
+
+async function readDelimitedRows(text: string) {
   const { read, utils } = await import('xlsx')
-  const workbook = read(await file.text(), { type: 'string', raw: true })
+  const workbook = read(text, { type: 'string', raw: true })
   const sheet = workbook.Sheets[workbook.SheetNames[0]]
-  if (!sheet) return []
-  const rows = utils.sheet_to_json<string[]>(sheet, { header: 1, blankrows: false, defval: '' })
+  return sheet ? utils.sheet_to_json<string[]>(sheet, { header: 1, blankrows: false, defval: '' }) : []
+}
+
+function vocabularyFromColumns(rows: string[][], pasted = false): DraftWord[] {
   const headings = rows[0]?.map((cell) => String(cell).trim()) ?? []
   const wordIndex = headings.findIndex((heading) => wordHeader.test(heading))
   const translationIndex = headings.findIndex((heading) => translationHeader.test(heading))
   const hasHeader = wordIndex >= 0 || translationIndex >= 0
   const usIndex = headings.findIndex((heading) => /^(usphone|美式音标)$/i.test(heading))
   const ukIndex = headings.findIndex((heading) => /^(ukphone|英式音标|音标|ipa)$/i.test(heading))
-  const wordColumn = wordIndex >= 0 ? wordIndex : 0
-  const glossColumn = translationIndex >= 0 ? translationIndex : wordColumn === 0 ? 1 : 0
+  const posIndex = headings.findIndex((heading) => /^(词性|pos|part of speech)$/i.test(heading))
+  const wordColumn = wordIndex >= 0 ? wordIndex : pasted && hasHeader ? -1 : 0
+  const glossColumn = translationIndex >= 0 ? translationIndex : pasted && hasHeader ? -1 : wordColumn === 0 ? 1 : 0
 
-  return rows.slice(hasHeader ? 1 : 0).map((row) => ({
-    name: String(row[wordColumn] ?? ''),
-    translation: String(row[glossColumn] ?? ''),
-    usphone: row[usIndex],
-    ukphone: row[ukIndex],
-  }))
+  return rows.slice(hasHeader ? 1 : 0).map((row) => {
+    const name = String(row[wordColumn] ?? '')
+    const translation = String(row[glossColumn] ?? '')
+    const word = pasted ? pastedPair(name, translation) : { name, translation }
+    const pos = String(row[posIndex] ?? '').trim()
+    return {
+      ...word,
+      translation: pasted && pos ? `【${pos}】${word.translation}` : word.translation,
+      usphone: row[usIndex],
+      ukphone: row[ukIndex],
+    }
+  })
 }
 
-export function compileWordBook(entries: DraftWord[]): Word[] {
+function pastedPair(first: string, second = ''): DraftWord {
+  const name = normaliseWordName(first)
+  const translation = second.trim()
+  if (!chineseCharacter.test(name)) return { name, translation }
+  if (!translation || isValidWordName(translation)) return { name: normaliseWordName(translation), translation: first.trim() }
+  return { name, translation }
+}
+
+export async function readPastedVocabulary(text: string): Promise<DraftWord[]> {
+  const contents = text.trim().replace(/^```[^\n]*\n([\s\S]*?)\n```$/, '$1')
+  const lines = contents.split(/\r?\n/).filter((line) => line.trim())
+  if (!lines.length) return []
+
+  const firstLine = lines[0].trim()
+  const markdownSeparator = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/
+  if (firstLine.includes('|') && markdownSeparator.test(lines[1] ?? '')) {
+    const cells = (line: string) =>
+      line
+        .trim()
+        .replace(/^\||\|$/g, '')
+        .split('|')
+    return vocabularyFromColumns([cells(firstLine), ...lines.slice(2).map(cells)], true)
+  }
+
+  const firstCell = firstLine.split(',', 1)[0].trim().replace(/^"|"$/g, '')
+  if (firstLine.includes('\t') || (firstLine.includes(',') && (wordHeader.test(firstCell) || translationHeader.test(firstCell)))) {
+    return vocabularyFromColumns(await readDelimitedRows(contents), true)
+  }
+
+  return lines.map((raw) => {
+    const line = raw.trim().replace(/^(?:[-*•]\s+|\d+\s*[.)、:]\s*)/, '')
+    const separator = /\s*(?:[|:：,，\t]|\s[-–—]\s)\s*/.exec(line)
+    if (separator) {
+      const first = line.slice(0, separator.index)
+      const second = line.slice(separator.index + separator[0].length)
+      if (chineseCharacter.test(first) && chineseCharacter.test(second)) return pastedPair(line)
+      return pastedPair(first, second)
+    }
+    const firstChinese = line.search(chineseCharacter)
+    if (firstChinese <= 0) return pastedPair(line)
+    const english = line.slice(0, firstChinese).trim()
+    const pos = /\s*(?:【([^】]+)】|\s+(adj\.|adv\.|prep\.|conj\.|pron\.|det\.|num\.|vt\.|vi\.|v\.|n\.))$/i.exec(english)
+    const gloss = line.slice(firstChinese)
+    return pos ? pastedPair(english.slice(0, pos.index), `【${pos[1] || pos[2]}】${gloss}`) : pastedPair(english, gloss)
+  })
+}
+
+export function compileWordBook(entries: DraftWord[], { preserveDuplicates = false }: { preserveDuplicates?: boolean } = {}): Word[] {
   const words = new Map<string, Word>()
-  entries.forEach((entry) => {
+  entries.forEach((entry, index) => {
     const name = normaliseWordName(entry.name)
     if (!isValidWordName(name)) return
-    const key = name.toLowerCase()
+    const key = preserveDuplicates ? String(index) : name.toLowerCase()
     const old = words.get(key)
     const translations = entry.translation
       .split(/[；;]/)

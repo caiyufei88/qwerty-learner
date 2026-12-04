@@ -21,7 +21,9 @@ type IErrorRowProps = {
 const ErrorRow: FC<IErrorRowProps> = ({ record, onDelete, isBatchMode, isSelected, onToggleSelect }) => {
   const setCurrentRowDetail = useSetAtom(currentRowDetailAtom)
   const dictInfo = useAtomValue(dictionaryMapAtom)[record.dict]
-  const { word, isLoading, hasError } = useGetWord(record.word, dictInfo)
+  const { favorite } = record
+  const { word: dictionaryWord, isLoading, hasError } = useGetWord(record.word, favorite ? undefined : dictInfo)
+  const word = favorite?.word ?? dictionaryWord
 
   const onClick = useCallback(() => {
     if (isBatchMode) {
@@ -29,8 +31,8 @@ const ErrorRow: FC<IErrorRowProps> = ({ record, onDelete, isBatchMode, isSelecte
       return
     }
     setCurrentRowDetail(record)
-    recordErrorBookAction('detail')
-  }, [isBatchMode, onToggleSelect, record, setCurrentRowDetail])
+    if (!favorite) recordErrorBookAction('detail')
+  }, [favorite, isBatchMode, onToggleSelect, record, setCurrentRowDetail])
 
   return (
     <li
@@ -57,10 +59,10 @@ const ErrorRow: FC<IErrorRowProps> = ({ record, onDelete, isBatchMode, isSelecte
       </span>
       <span>
         <span className="min-w-6 inline-flex items-center justify-center rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-          {record.wrongCount}
+          {favorite ? new Date(favorite.addedAt).toLocaleDateString('zh-CN') : record.wrongCount}
         </span>
       </span>
-      <span className="break-words text-xs text-gray-500 dark:text-gray-400">{dictInfo?.name ?? record.dict}</span>
+      <span className="break-words text-xs text-gray-500 dark:text-gray-400">{dictInfo?.name ?? favorite?.dictName ?? record.dict}</span>
       <span className="flex justify-center">
         <TooltipProvider>
           <Tooltip>
@@ -72,13 +74,13 @@ const ErrorRow: FC<IErrorRowProps> = ({ record, onDelete, isBatchMode, isSelecte
                   event.stopPropagation()
                   onDelete()
                 }}
-                aria-label={`删除 ${record.word}`}
+                aria-label={`${favorite ? '取消收藏' : '删除'} ${record.word}`}
               >
                 <Trash2 className="h-4 w-4" aria-hidden />
               </button>
             </TooltipTrigger>
             <TooltipContent>
-              <p>删除错题</p>
+              <p>{favorite ? '取消收藏' : '删除错题'}</p>
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>

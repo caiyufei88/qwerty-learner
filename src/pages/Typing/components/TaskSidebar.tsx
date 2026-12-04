@@ -5,9 +5,23 @@ import { useAuth } from '@/store/auth'
 import { recordAnalysisAction, recordErrorBookAction } from '@/utils'
 import { useAtom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
-import { Book, Check, Home, ListChecks, LogOut, Moon, PanelLeftClose, PanelLeftOpen, PawPrint, PieChart, Settings } from 'lucide-react'
+import {
+  Book,
+  Check,
+  Home,
+  Library,
+  ListChecks,
+  LogOut,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PawPrint,
+  PieChart,
+  Settings,
+  Star,
+} from 'lucide-react'
 import { useContext, useState } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useMatch } from 'react-router-dom'
 
 const sidebarCollapsedAtom = atomWithStorage('typingTaskSidebarCollapsed', false)
 
@@ -16,6 +30,7 @@ export default function TaskSidebar({ canFeed }: { canFeed: boolean }) {
   const [isDarkMode, setIsDarkMode] = useAtom(isOpenDarkModeAtom)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const { user, logout } = useAuth()
+  const isImportingWords = Boolean(useMatch('/import-words'))
   const { dispatch } = useContext(TypingContext) ?? {}
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose
   const toggleLabel = collapsed ? '展开任务栏' : '折叠任务栏'
@@ -61,6 +76,15 @@ export default function TaskSidebar({ canFeed }: { canFeed: boolean }) {
             <Home className="shrink-0" size={18} aria-hidden />
             {!collapsed && <span>主页</span>}
           </NavLink>
+          <NavLink
+            to="/gallery"
+            className={({ isActive }) => linkClass({ isActive: isActive || isImportingWords })}
+            aria-label="词库"
+            title="词库"
+          >
+            <Library className="shrink-0" size={18} aria-hidden />
+            {!collapsed && <span>词库</span>}
+          </NavLink>
           <NavLink to="/word-plan" className={linkClass} aria-label="单词计划" title="单词计划">
             <ListChecks className="shrink-0" size={18} aria-hidden />
             {!collapsed && <span>单词计划</span>}
@@ -74,6 +98,10 @@ export default function TaskSidebar({ canFeed }: { canFeed: boolean }) {
                 aria-hidden
               />
             )}
+          </NavLink>
+          <NavLink to="/favorite-words" className={linkClass} aria-label="收藏单词" title="收藏单词">
+            <Star className="shrink-0" size={18} aria-hidden />
+            {!collapsed && <span>收藏单词</span>}
           </NavLink>
           <NavLink to="/error-book" className={linkClass} aria-label="错题本" title="错题本" onClick={() => recordErrorBookAction('open')}>
             <Book className="shrink-0" size={18} aria-hidden />

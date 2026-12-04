@@ -1,9 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function typeWord(page: Page, word: string) {
   for (const letter of word) {
     await page.keyboard.press(letter === ' ' ? 'Space' : letter)
   }
+}
+
+async function expectPetImage(image: Locator) {
+  await expect(image).toBeVisible()
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
 }
 
 test.beforeEach(async ({ page }) => {
@@ -17,10 +22,10 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
-test('allows zero daily goals and completes the day when both goals are zero', async ({ page }) => {
+test('allows repeated feeding without resaving zero goals, including after reloading the next day', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-03-25T12:00:00+08:00') })
   await page.goto('/word-plan')
   const plan = page.getByRole('region', { name: '单词计划' })
-  await plan.getByRole('combobox', { name: '词书' }).selectOption('qi1-with-forms')
   await plan.getByLabel('每天背词数').fill('0')
   await plan.getByLabel('每天默写词数').fill('0')
   await plan.getByRole('button', { name: '保存单词计划' }).click()
@@ -28,9 +33,83 @@ test('allows zero daily goals and completes the day when both goals are zero', a
 
   await page.getByRole('link', { name: '喂养我的宠物' }).click()
   const pet = page.getByRole('region', { name: '喂养我的宠物' })
+  const feed = pet.getByRole('button', { name: '打开食物礼盒，喂小猫' })
+  const feedMeal = async (total: number) => {
+    await feed.click()
+    await expect(pet).toHaveAttribute('data-phase', 'reveal')
+    await page.clock.fastForward(5700)
+    await expect(pet.getByText(`毛球 · ${total} 斤`, { exact: true })).toBeVisible()
+    await expect(pet.getByText(`${total} 金币`, { exact: true })).toBeVisible()
+    await page.clock.fastForward(2200)
+    await expect(feed).toBeVisible()
+  }
+
   await expect(pet.getByText('今日完成 1 轮')).toBeVisible()
   await expect(pet.getByText('1 金币', { exact: true })).toBeVisible()
-  await expect(pet.getByRole('button', { name: '打开食物礼盒，喂小猫' })).toBeVisible()
+  await feedMeal(1)
+  await feedMeal(2)
+
+  await page.clock.setSystemTime(new Date('2027-03-26T12:00:00+08:00'))
+  await page.reload()
+  await expect(pet.getByText(/今天喂了 0 次/)).toBeVisible()
+  await feedMeal(3)
+  await expect(pet.getByText(/今天喂了 1 次/)).toBeVisible()
+
+  await page.getByRole('link', { name: '单词计划' }).click()
+  await plan.getByRole('button', { name: '修改', exact: true }).click()
+  await plan.getByLabel('每天背词数').fill('1')
+  await plan.getByRole('button', { name: '保存单词计划' }).click()
+  await expect(plan.getByText('已保存', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '喂养我的宠物' }).click()
+  await expect(pet.getByTitle('礼盒未解锁')).toBeVisible()
+})
+
+test('keeps the cat visible while a feeding image is still loading', async ({ page }) => {
+  await page.clock.install()
+  let releaseReach: (() => void) | undefined
+  const canLoadReach = new Promise<void>((resolve) => {
+    releaseReach = resolve
+  })
+  await page.route(/\/reaching(?:-[^/?]+)?\.webp(?:\?.*)?$/, async (route) => {
+    await canLoadReach
+    await route.continue()
+  })
+
+  try {
+    await page.goto('/word-plan')
+    await page.getByLabel('每天背词数').fill('0')
+    await page.getByLabel('每天默写词数').fill('0')
+    await page.getByRole('button', { name: '保存单词计划' }).click()
+    await expect(page.getByText('已保存', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: '喂养我的宠物' }).click()
+
+    const garden = page.getByRole('region', { name: '喂养我的宠物' })
+    const resting = garden.getByAltText('花园里的小猫')
+    const surprised = garden.getByAltText('惊喜地看着食物的小猫')
+    const reaching = garden.getByAltText('伸爪接食物的小猫')
+    await expectPetImage(resting)
+    await garden.getByRole('button', { name: '打开食物礼盒，喂小猫' }).click()
+    await expect(garden).toHaveAttribute('data-phase', 'reveal')
+    await expectPetImage(surprised)
+
+    await page.clock.fastForward(1800)
+    await expect(garden).toHaveAttribute('data-phase', 'reach')
+    await expect(reaching).toBeHidden()
+    await expectPetImage(surprised)
+    releaseReach?.()
+    await expectPetImage(reaching)
+
+    await page.clock.fastForward(860)
+    await expect(garden).toHaveAttribute('data-phase', 'eating')
+    await expectPetImage(garden.getByAltText('大口吃饭的小猫'))
+
+    await page.clock.fastForward(3000)
+    await expect(garden).toHaveAttribute('data-phase', 'grow')
+    await expectPetImage(resting)
+    await expect(garden.getByText('毛球 · 1 斤')).toBeVisible()
+  } finally {
+    releaseReach?.()
+  }
 })
 
 test('allows either daily goal to be zero independently', async ({ page }) => {
@@ -55,6 +134,48 @@ test('allows either daily goal to be zero independently', async ({ page }) => {
   await expect(plan.getByText('已保存', { exact: true })).toBeVisible()
   await expect(reading).toHaveValue('1')
   await expect(dictation).toHaveValue('0')
+})
+
+test('counts only completed reading words once per day and shows a plain count for a zero goal', async ({ page }) => {
+  await page.goto('/word-plan')
+  await page.getByLabel('每天背词数').fill('0')
+  await page.getByRole('button', { name: '保存单词计划' }).click()
+  await expect(page.getByText('已保存', { exact: true })).toBeVisible()
+
+  await page.getByRole('link', { name: '词库', exact: true }).click()
+  await page.getByRole('radio', { name: '人教版', exact: true }).click()
+  await page.getByRole('heading', { name: '七年级上（含词形）', exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^第 1 章/ })
+    .click()
+
+  const stats = page.getByRole('group', { name: '练习统计' })
+  const reading = stats.getByTitle(/^完整打完一个单词/)
+  const letters = page.locator('div.tooltip-info span.font-mono')
+  const current = () => expect.poll(async () => (await letters.allTextContents()).join(''))
+  await current().toBe('unit')
+  await expect(reading).toHaveText('0今日背诵')
+  await page.keyboard.press('Enter')
+  await typeWord(page, 'unit')
+  await current().toBe('starter␣unit')
+  await expect(reading).toHaveText('1今日背诵')
+
+  await page.keyboard.press('Control+Shift+ArrowLeft')
+  await current().toBe('unit')
+  await typeWord(page, 'unit')
+  await current().toBe('starter␣unit')
+  await expect(reading).toHaveText('1今日背诵')
+
+  await typeWord(page, 'start')
+  await page.keyboard.press('Enter')
+  await current().toBe('section')
+  await expect(reading).toHaveText('1今日背诵')
+  await typeWord(page, 'section')
+  await current().toBe('greet')
+  await expect(reading).toHaveText('2今日背诵')
+  await page.reload()
+  await expect(reading).toHaveText('2今日背诵')
 })
 
 test('saves independent targets and book estimates and counts incorrect dictation toward feeding', async ({ page }) => {
@@ -113,7 +234,7 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await plan.getByRole('button', { name: '保存单词计划' }).click()
   await expect(plan.getByText('已保存', { exact: true })).toBeVisible()
   await expect(reading).not.toBeEditable()
-  await expect(book).toBeDisabled()
+  await expect(book).toBeEnabled()
   await home.click()
   await expect(page).toHaveURL(/\/$/)
 
@@ -168,7 +289,7 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await pet.click()
   await expect(petPage.getByRole('heading', { name: '毛球的小花园' })).toBeVisible()
   await expect(petPage.getByRole('button', { name: '背景音乐' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(foodBox).toBeVisible()
+  await expectPetImage(foodBox.locator('img'))
   await expect(petPage.getByText('1 金币', { exact: true })).toBeVisible()
   await expect(petPage.getByTitle('礼盒未解锁')).toHaveCount(0)
   await expect(petPage.getByText('毛球 · 0 斤')).toBeVisible()
@@ -177,14 +298,15 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await expect(petPage.getByRole('status')).toContainText('好舒服呀')
   const head = cat.getByAltText(/被小胖手摸着头/)
   const body = cat.locator('img[alt=""]')
-  await expect(head).toBeVisible()
+  await expectPetImage(head)
+  await expectPetImage(body)
   expect(await head.evaluate((image) => image.getAnimations().length)).toBe(1)
   expect(await body.evaluate((image) => image.getAnimations().length)).toBe(0)
   await page.reload()
   await expect(foodBox).toBeVisible()
   await foodBox.click()
   await expect(petPage.getByRole('status')).toContainText(/^礼盒里是.*！/)
-  await expect(petPage.getByAltText('伸爪接食物的小猫')).toBeVisible()
+  await expectPetImage(petPage.getByAltText('伸爪接食物的小猫'))
   await expect(petPage.getByRole('status')).toContainText('啊呜，真好吃！')
   await expect(petPage.getByText('毛球 · 0 斤')).toBeVisible()
   await expect(petPage.getByText(/今天喂了 0 次/)).toBeVisible()
@@ -196,7 +318,9 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await expect(petPage.getByText(/今天喂了 1 次/)).toBeVisible()
   await expect(foodBox).toHaveCount(0)
   await expect(petPage.getByTitle('礼盒未解锁')).toBeVisible()
-  await petPage.getByRole('button', { name: '喂食', exact: true }).click()
+  const lockedFoodBox = petPage.getByRole('button', { name: '喂食', exact: true })
+  await expectPetImage(lockedFoodBox.locator('img'))
+  await lockedFoodBox.click()
   await expect(petPage.getByRole('status')).toContainText('背词和默写都达标后')
   await expect(petPage.getByText('1 金币', { exact: true })).toBeVisible()
 
@@ -215,19 +339,19 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await expect(plan.getByText('已默写 0 词', { exact: true })).toBeVisible()
   await home.click()
   await expect(page.getByText('按任意键开始')).toBeVisible()
-  await expect(dictationProgress).toHaveAttribute('aria-valuetext', '0/2')
+  await expect(dictationProgress).toHaveAttribute('aria-valuetext', '2/2')
   await expect(stats.getByText('00:00')).toBeVisible()
   await page.keyboard.press('Control+v')
-  await expect(readingProgress).toHaveAttribute('aria-valuetext', '0/2')
+  await expect(readingProgress).toHaveAttribute('aria-valuetext', '3/2')
   await current().toBe('unit')
   await pet.click()
-  await expect(petPage.getByText('0 金币', { exact: true })).toBeVisible()
-  await expect(petPage.getByText('毛球 · 0 斤')).toBeVisible()
-  await expect(petPage.getByText('今天喂了 0 次 · 累计喂养 0 天')).toBeVisible()
+  await expect(petPage.getByText('1 金币', { exact: true })).toBeVisible()
+  await expect(petPage.getByText('毛球 · 1 斤')).toBeVisible()
+  await expect(petPage.getByText('今天喂了 1 次 · 累计喂养 1 天')).toBeVisible()
   await expect(foodBox).toHaveCount(0)
   await page.reload()
-  await expect(petPage.getByText('0 金币', { exact: true })).toBeVisible()
-  await expect(petPage.getByText('毛球 · 0 斤')).toBeVisible()
+  await expect(petPage.getByText('1 金币', { exact: true })).toBeVisible()
+  await expect(petPage.getByText('毛球 · 1 斤')).toBeVisible()
 
   await daily.click()
   await plan.getByRole('button', { name: '修改', exact: true }).click()
@@ -245,8 +369,8 @@ test('saves independent targets and book estimates and counts incorrect dictatio
   await expect(page.getByRole('link', { name: '七年级上（含词形）', exact: true })).toBeVisible()
 })
 
-test('restores each book’s coins and weight, and grows into an adult after its fifth meal', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2027-03-25T12:00:00+08:00'))
+test('inherits the old pet across books and cycles between growing and slimming', async ({ page }) => {
+  await page.clock.install({ time: new Date('2027-03-25T12:00:00+08:00') })
   await page.goto('/manifest.json')
   await page.evaluate(async () => {
     await new Promise<void>((resolve, reject) => {
@@ -263,7 +387,7 @@ test('restores each book’s coins and weight, and grows into an adult after its
         const completions = database.createObjectStore('completions', { keyPath: ['day', 'bookId', 'word'] })
         completions.createIndex('[day+bookId]', ['day', 'bookId'])
         goals.put({ id: 'active', reading: 1, dictation: 1, estimateBookId: 'qi1-with-forms' })
-        days.put({ day: '2027-03-24', fed: 4, completed: true, practiced: { reading: [], dictation: [] } })
+        days.put({ day: '2027-03-24', fed: 99, completed: true, practiced: { reading: [], dictation: [] } })
         days.put({
           day: '2027-03-25',
           fed: 0,
@@ -291,43 +415,105 @@ test('restores each book’s coins and weight, and grows into an adult after its
       .getByRole('button', { name: /^第 1 章/ })
       .click()
     await page.getByRole('navigation', { name: '任务栏' }).getByRole('link', { name: '喂养我的宠物' }).click()
-    await expect(garden.getByText(name, { exact: true })).toBeVisible()
+    await expect(garden.getByRole('heading', { name: '毛球的小花园' })).toBeVisible()
+  }
+  const weight = (amount: number) => garden.getByText(`毛球 · ${amount} 斤`, { exact: true })
+  const coins = (amount: number) => garden.getByText(`${amount} 金币`, { exact: true })
+  const status = garden.getByRole('status')
+  const slim = garden.getByRole('button', { name: '帮毛球减重' })
+  const feedMeal = async () => {
+    await feed.click()
+    await expect(garden).toHaveAttribute('data-phase', 'reveal')
+    await page.clock.runFor(5700)
+    await expect(status).toContainText('谢谢小主人')
+  }
+  const startAnotherRound = async () => {
+    await page.goto('/word-plan')
+    const plan = page.getByRole('region', { name: '单词计划' })
+    await plan.getByRole('button', { name: '修改', exact: true }).click()
+    await plan.getByLabel('每天背词数').fill('0')
+    await plan.getByLabel('每天默写词数').fill('0')
+    await plan.getByRole('button', { name: '保存单词计划' }).click()
+    await expect(plan.getByText('已保存', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: '喂养我的宠物' }).click()
+  }
+  // Jump between the distant milestones, then use the garden controls for each transition.
+  const setWeight = async (amount: number) => {
+    await page.evaluate(async (value) => {
+      await new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('DailyVocabularyPlan')
+        request.onerror = () => reject(request.error)
+        request.onsuccess = () => {
+          const database = request.result
+          const transaction = database.transaction('pet', 'readwrite')
+          const store = transaction.objectStore('pet')
+          const get = store.get('cat')
+          get.onsuccess = () => {
+            const cat = get.result
+            store.put({ ...cat, progress: { ...cat.progress, weight: value } })
+          }
+          transaction.oncomplete = () => {
+            database.close()
+            resolve()
+          }
+          transaction.onabort = () => reject(transaction.error)
+        }
+      })
+    }, amount)
+    await page.reload()
   }
 
   await openBook('七年级上（原词表）')
-  await expect(garden.getByText('毛球 · 0 斤')).toBeVisible()
-  await expect(garden.getByText('0 金币', { exact: true })).toBeVisible()
-  await expect(feed).toHaveCount(0)
+  await expect(weight(99)).toBeVisible()
+  await expect(coins(100)).toBeVisible()
 
   await openBook('七年级上（含词形）')
-  await expect(garden.getByText('毛球 · 4 斤')).toBeVisible()
-  await expect(garden.getByText('5 金币', { exact: true })).toBeVisible()
+  await expect(weight(99)).toBeVisible()
+  await expect(coins(100)).toBeVisible()
   await expect(garden.getByAltText('花园里的小猫')).toBeVisible()
   await feed.click()
-  await expect(garden.getByRole('status')).toContainText('礼盒里是小鱼')
+  await expect(status).toContainText('礼盒里是小鱼')
   await page.reload()
-  await expect(garden.getByText('毛球 · 4 斤')).toBeVisible()
-  await feed.click()
-  await expect(garden.getByRole('status')).toContainText('啊呜')
-  await expect(garden.getByRole('status')).toContainText('我变成大猫啦！')
-  await expect(garden.getByText('毛球 · 5 斤')).toBeVisible()
-  await expect(garden.getByText('5 金币', { exact: true })).toBeVisible()
-  await expect(garden.getByAltText('成年猫')).toBeVisible()
+  await expect(weight(99)).toBeVisible()
+  await feedMeal()
+  await expect(status).toContainText('我变成大猫啦！')
+  await expect(weight(100)).toBeVisible()
+  await expect(coins(100)).toBeVisible()
+  await expectPetImage(garden.getByAltText('成年猫'))
   await expect(garden).toHaveAttribute('data-phase', 'grow')
 
+  await setWeight(199)
+  await startAnotherRound()
+  await feedMeal()
+  await expect(weight(200)).toBeVisible()
+  await expect(status).toContainText('接下来一起挣金币减重吧')
+  await expect(slim).toBeDisabled()
+  await startAnotherRound()
+  await expect(garden.getByText(/可用减重金币 1 枚/)).toBeVisible()
+  await feedMeal()
+  await expect(weight(200)).toBeVisible()
+  await page.clock.runFor(2350)
+  await slim.click()
+  await expect(weight(198)).toBeVisible()
+  await expect(coins(101)).toBeVisible()
+
+  await setWeight(122)
+  await startAnotherRound()
+  await slim.click()
+  await expect(weight(120)).toBeVisible()
+  await expect(status).toContainText('下次喂食又会开始增重')
+  await expect(slim).toHaveCount(0)
+  await feedMeal()
+  await expect(weight(121)).toBeVisible()
   await openBook('七年级上（原词表）')
-  await expect(garden.getByText('0 金币', { exact: true })).toBeVisible()
-  await expect(garden.getByText('毛球 · 0 斤')).toBeVisible()
-  await expect(garden.getByAltText('花园里的小猫')).toBeVisible()
-  await openBook('七年级上（含词形）')
   await page.reload()
-  await expect(garden.getByText('毛球 · 5 斤')).toBeVisible()
-  await expect(garden.getByText('5 金币', { exact: true })).toBeVisible()
+  await expect(weight(121)).toBeVisible()
+  await expect(coins(101)).toBeVisible()
   await expect(garden.getByAltText('成年猫')).toBeVisible()
-  await expect(feed).toHaveCount(0)
+  await expect(feed).toBeVisible()
 })
 
-test('restores each book’s saved progress when the plan switches books across days', async ({ page }) => {
+test('estimates per-book progress and combines words from different books into one daily goal', async ({ page }) => {
   const longBookName = '七年级英语阶段复习词书含课内重点词汇和课外阅读拓展单词及短语练习'
   const plan = page.getByRole('region', { name: '单词计划' })
   const picker = plan.getByRole('combobox', { name: '词书' })
@@ -346,7 +532,7 @@ test('restores each book’s saved progress when the plan switches books across 
       mimeType: 'text/csv',
       buffer: Buffer.from(['单词,中文', ...words.map((word) => `${word},释义`)].join('\n')),
     })
-    await page.getByRole('button', { name: '保存到我的词书' }).click()
+    await page.getByRole('button', { name: '创建词书并保存' }).click()
     await page.waitForURL(/[?&]book=/)
     const id = new URL(page.url()).searchParams.get('book') ?? ''
     await page
@@ -409,12 +595,11 @@ test('restores each book’s saved progress when the plan switches books across 
   expect(await plan.evaluate((panel) => panel.scrollWidth)).toBe(await plan.evaluate((panel) => panel.clientWidth))
 
   await plan.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(picker).toHaveValue(second)
+  await expect(picker).toHaveValue(first)
+  await picker.selectOption(second)
   await expect(plan.getByText('已背 1 词', { exact: true })).toBeVisible()
   await expect(plan.getByText('已默写 1 词', { exact: true })).toBeVisible()
   const clear = plan.getByRole('button', { name: '清空本词书的背诵记录', exact: true })
-  await expect(plan.getByRole('button').nth(0)).toHaveText('清空本词书的背诵记录')
-  await expect(plan.getByRole('button').nth(1)).toHaveText('修改')
   const warning = '清空后，本词书已背诵的单词记录将会被清零，请谨慎操作。'
 
   await clear.click()
@@ -442,12 +627,27 @@ test('restores each book’s saved progress when the plan switches books across 
   await expect(estimate).toHaveText('2 天')
   const readingHistory = plan.getByRole('region', { name: '背词热力图' })
   await expect(readingHistory.getByRole('img', { name: '2027年2月3日，背词 2 个' })).toBeVisible()
-  await expect(readingHistory.getByRole('img', { name: '2027年2月4日，背词 0 个' })).toBeVisible()
+  await expect(readingHistory.getByRole('img', { name: '2027年2月4日，背词 1 个' })).toBeVisible()
   await page.reload()
   await expect(plan.getByText('已背 0 词', { exact: true })).toBeVisible()
   await edit.click()
   await picker.selectOption(first)
   await expect(plan.getByText('已背 2 词', { exact: true })).toBeVisible()
+
+  await plan.getByLabel('每天默写词数').fill('0')
+  await save.click()
+  await expect(plan.getByText('已保存', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: '喂养我的宠物' }).click()
+  await expect(page.getByTitle('礼盒未解锁')).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await openNewBook('跨词书练习', ['whale', 'shark'])
+  await page.getByRole('button', { name: '开关默写模式', pressed: true }).click()
+  await expect(page.getByRole('button', { name: '开关默写模式' })).toHaveAttribute('aria-pressed', 'false')
+  await study(['whale'])
+  await page.getByRole('link', { name: '喂养我的宠物' }).click()
+  const garden = page.getByRole('region', { name: '喂养我的宠物' })
+  await expect(garden.getByText('今日完成 1 轮')).toBeVisible()
+  await expect(garden.getByRole('button', { name: '打开食物礼盒，喂小猫' })).toBeVisible()
 })
 
 test('shows recorded reading days and empty dates in the monthly and yearly heatmap', async ({ page }) => {
@@ -564,7 +764,7 @@ test('keeps the chapter dictation mode when repeating and continuing to the next
     .setInputFiles(
       ['cat', 'dog'].map((word) => ({ name: `${word}.csv`, mimeType: 'text/csv', buffer: Buffer.from(`单词,中文\n${word},释义`) })),
     )
-  await page.getByRole('button', { name: '保存到我的词书' }).click()
+  await page.getByRole('button', { name: '创建词书并保存' }).click()
   await page
     .getByRole('region', { name: 'cat' })
     .getByRole('button', { name: /^第 1 章/ })

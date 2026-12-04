@@ -2,7 +2,7 @@ import { TypingContext, TypingStateActionType } from '../../store'
 import WordCard from './WordCard'
 import Drawer from '@/components/Drawer'
 import Tooltip from '@/components/Tooltip'
-import { currentChapterAtom, currentDictInfoAtom, isReviewModeAtom } from '@/store'
+import { collectionReviewNameAtom, currentChapterAtom, currentDictInfoAtom, isReviewModeAtom } from '@/store'
 import { getChapterTitle } from '@/utils/dictionaryChapters'
 import { Dialog } from '@headlessui/react'
 import * as ScrollArea from '@radix-ui/react-scroll-area'
@@ -12,6 +12,8 @@ import ListIcon from '~icons/tabler/list'
 import IconX from '~icons/tabler/x'
 
 const currentDictTitle = atom(async (get) => {
+  const collectionReviewName = get(collectionReviewNameAtom)
+  if (collectionReviewName) return collectionReviewName
   const isReviewMode = get(isReviewModeAtom)
   const chapter = get(currentChapterAtom)
   const dict = await get(currentDictInfoAtom)

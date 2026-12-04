@@ -17,6 +17,7 @@ concurrency:
 
 env:
   REACT_APP_DEPLOY_ENV: pages
+  VITE_WORKBUDDY_RELAY_URL: ${{ vars.VITE_WORKBUDDY_RELAY_URL }}
 
 jobs:
   deploy:
@@ -37,6 +38,9 @@ jobs:
         run: yarn install --frozen-lockfile
       - name: Build site
         run: yarn build
+      - name: Publish WorkBuddy connection settings
+        if: ${{ env.VITE_WORKBUDDY_RELAY_URL != '' }}
+        run: node -e 'require("node:fs").writeFileSync("build/workbuddy-config.json", JSON.stringify({relay: process.env.VITE_WORKBUDDY_RELAY_URL.trim()}))'
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site

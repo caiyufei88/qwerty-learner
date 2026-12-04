@@ -28,7 +28,9 @@ const RowDetail: React.FC<RowDetailProps> = ({ currentRowDetail, allRecords }) =
   const setCurrentRowDetail = useSetAtom(currentRowDetailAtom)
 
   const dictInfo = useAtomValue(dictionaryMapAtom)[currentRowDetail.dict]
-  const { word, isLoading, hasError } = useGetWord(currentRowDetail.word, dictInfo)
+  const { favorite } = currentRowDetail
+  const { word: dictionaryWord, isLoading, hasError } = useGetWord(currentRowDetail.word, favorite ? undefined : dictInfo)
+  const word = favorite?.word ?? dictionaryWord
   const wordPronunciationIconRef = useRef<WordPronunciationIconRef>(null)
 
   const rowDetailData: RowDetailData = useMemo(() => {
@@ -70,7 +72,7 @@ const RowDetail: React.FC<RowDetailProps> = ({ currentRowDetail, allRecords }) =
       <div className="my-card relative z-10 flex h-[32rem] min-w-[26rem] select-text flex-col items-center justify-around rounded-2xl bg-white px-3 py-10 dark:bg-gray-900">
         <IconX className="absolute right-3 top-3  h-6 w-6 cursor-pointer text-gray-400" onClick={onClose} />
         <div className="flex flex-col items-center justify-start">
-          <div>
+          <div className={favorite ? 'flex flex-wrap justify-center px-2' : undefined}>
             {currentRowDetail.word.split('').map((t, index) => (
               <Letter key={`${index}-${t}`} letter={t} visible state="normal" />
             ))}
@@ -79,7 +81,7 @@ const RowDetail: React.FC<RowDetailProps> = ({ currentRowDetail, allRecords }) =
             {word ? <Phonetic word={word} /> : <LoadingWordUI isLoading={isLoading} hasError={hasError} />}
             {word && (
               <WordPronunciationIcon
-                lang={dictInfo.language}
+                lang={dictInfo?.language ?? favorite?.language ?? 'en'}
                 word={word}
                 className="absolute -right-7 top-1/2 h-5 w-5 -translate-y-1/2 transform "
                 ref={wordPronunciationIconRef}
@@ -92,16 +94,18 @@ const RowDetail: React.FC<RowDetailProps> = ({ currentRowDetail, allRecords }) =
             </span>
           </div>
         </div>
-        <div className="item flex flex-col gap-4">
-          <div className="flex gap-6">
-            <DataTag icon={ClockIcon} name="平均用时" data={rowDetailData.time} />
-            <DataTag icon={HashtagIcon} name="练习次数" data={rowDetailData.sumCount} />
+        {!favorite && (
+          <div className="item flex flex-col gap-4">
+            <div className="flex gap-6">
+              <DataTag icon={ClockIcon} name="平均用时" data={rowDetailData.time} />
+              <DataTag icon={HashtagIcon} name="练习次数" data={rowDetailData.sumCount} />
+            </div>
+            <div className="flex gap-6">
+              <DataTag icon={CheckCircle} name="正确次数" data={rowDetailData.correctCount} />
+              <DataTag icon={XCircle} name="错误次数" data={rowDetailData.wrongCount} />
+            </div>
           </div>
-          <div className="flex gap-6">
-            <DataTag icon={CheckCircle} name="正确次数" data={rowDetailData.correctCount} />
-            <DataTag icon={XCircle} name="错误次数" data={rowDetailData.wrongCount} />
-          </div>
-        </div>
+        )}
         <RowPagination className="absolute bottom-6 mt-10" allRecords={allRecords} />
       </div>
       <div className="absolute inset-0 z-0  cursor-pointer bg-transparent" onClick={onClose}></div>

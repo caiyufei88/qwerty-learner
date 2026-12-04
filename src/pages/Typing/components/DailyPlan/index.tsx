@@ -7,72 +7,53 @@ import { currentChapterAtom, currentDictIdAtom, dictionaryListAtom, reviewModeIn
 import { wordListFetcher } from '@/utils/wordListFetcher'
 import { Dialog } from '@headlessui/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { atomWithStorage } from 'jotai/utils'
 import { ArrowLeft, PencilLine, RotateCcw } from 'lucide-react'
 import type { FormEvent } from 'react'
 import { useContext, useMemo, useRef, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import useSWR from 'swr'
 
-type Draft = { reading: string; dictation: string; estimateBookId: string }
+type Draft = { reading: string; dictation: string }
+const estimateBookAtom = atomWithStorage<string | null>('dailyPlanEstimateBookId', null)
 
 function isValidTarget(value: number) {
   return Number.isSafeInteger(value) && value >= 0
 }
 
-function TargetField({
+function EstimateField({
   id,
   label,
-  estimateLabel,
   completedLabel,
   total,
   remaining,
   value,
-  readOnly,
-  onChange,
 }: {
   id: string
   label: string
-  estimateLabel: string
   completedLabel: string
   total?: number
   remaining?: number
   value: string
-  readOnly: boolean
-  onChange: (value: string) => void
 }) {
   const count = Number(value)
   const days = remaining !== undefined && isValidTarget(count) && count > 0 ? Math.ceil(remaining / count) : undefined
 
   return (
-    <div className={styles.planFields}>
-      <label className={styles.planField}>
-        {label}
-        <input
-          id={id}
-          type="number"
-          min="0"
-          step="1"
-          value={value}
-          readOnly={readOnly}
-          onChange={(event) => onChange(event.target.value)}
-          required
-        />
-      </label>
-      <div className={styles.planField}>
-        <span id={`${id}-estimate-label`}>{estimateLabel}</span>
-        <output className={styles.estimate} htmlFor={id} aria-labelledby={`${id}-estimate-label`}>
-          {days === undefined ? '—' : `${days} 天`}
-        </output>
-        {total !== undefined && remaining !== undefined && (
-          <div className={styles.bookProgress}>
-            <span>
-              {completedLabel} {total - remaining} 词
-            </span>
-            <span>剩余 {remaining} 词</span>
-          </div>
-        )}
-      </div>
+    <div className={styles.planField}>
+      <span id={`${id}-estimate-label`}>{label}</span>
+      <output className={styles.estimate} htmlFor={id} aria-labelledby={`${id}-estimate-label`}>
+        {days === undefined ? '—' : `${days} 天`}
+      </output>
+      {total !== undefined && remaining !== undefined && (
+        <div className={styles.bookProgress}>
+          <span>
+            {completedLabel} {total - remaining} 词
+          </span>
+          <span>剩余 {remaining} 词</span>
+        </div>
+      )}
     </div>
   )
 }
@@ -95,19 +76,18 @@ export default function WordPlanPage() {
   const typing = useContext(TypingContext)
   const savedGoal = dashboard?.plan
   const [draft, setDraft] = useState<Draft>()
+  const [estimateBookId, setEstimateBookId] = useAtom(estimateBookAtom)
   const [saving, setSaving] = useState(false)
   const [clearing, setClearing] = useState(false)
   const [bookToClear, setBookToClear] = useState<{ id: string; name: string }>()
   const [message, setMessage] = useState('')
   const cancelClearRef = useRef<HTMLButtonElement>(null)
-  const savedBook = books.find(({ id }) => id === savedGoal?.estimateBookId)
-  const editing = draft !== undefined || !savedBook
+  const editing = draft !== undefined || !savedGoal
   const fields = draft ?? {
     reading: String(savedGoal?.reading ?? defaultGoal.reading),
     dictation: String(savedGoal?.dictation ?? defaultGoal.dictation),
-    estimateBookId: savedBook?.id ?? '',
   }
-  const book = books.find(({ id }) => id === fields.estimateBookId)
+  const book = books.find(({ id }) => id === (estimateBookId ?? savedGoal?.estimateBookId))
   const { data: bookWords, error: bookError } = useSWR(book?.url, wordListFetcher)
   const progress = useLiveQuery(() => (book ? readBookProgress(book.id) : undefined), [book?.id])
   const counts = useMemo(() => {
@@ -161,15 +141,15 @@ export default function WordPlanPage() {
     if (saving || !editing) return
     const reading = Number(fields.reading)
     const dictation = Number(fields.dictation)
-    if (!book || !isValidTarget(reading) || !isValidTarget(dictation)) {
-      setMessage('请选择词书，并输入大于或等于零的整数目标。')
+    if (!isValidTarget(reading) || !isValidTarget(dictation)) {
+      setMessage('请输入大于或等于零的整数目标。')
       return
     }
 
     setSaving(true)
     setMessage('')
     try {
-      await saveDailyGoal({ reading, dictation, estimateBookId: book.id }, currentDictId)
+      await saveDailyGoal({ reading, dictation })
       setDraft(undefined)
     } catch {
       setMessage('计划保存失败，请重试。')
@@ -184,20 +164,8 @@ export default function WordPlanPage() {
         <h1 id="word-plan-title" className={styles.title}>
           单词计划
         </h1>
-        {!editing && savedBook && (
+        {!editing && (
           <div className={styles.headerActions}>
-            <button
-              type="button"
-              className={`${styles.secondary} ${styles.clearReading}`}
-              aria-haspopup="dialog"
-              onClick={() => {
-                setMessage('')
-                setBookToClear(savedBook)
-              }}
-              disabled={clearing}
-            >
-              清空本词书的背诵记录
-            </button>
             <button type="button" className={styles.secondary} onClick={editPlan} disabled={clearing}>
               <PencilLine size={16} aria-hidden />
               修改
@@ -206,87 +174,131 @@ export default function WordPlanPage() {
         )}
       </header>
       {dashboard ? (
-        <form className={styles.form} onSubmit={submitPlan}>
-          <label className={styles.planField}>
-            词书
-            <select
-              title={book?.name}
-              value={fields.estimateBookId}
-              disabled={!editing || saving}
-              onChange={(event) => setDraft({ ...fields, estimateBookId: event.target.value })}
-              required
-            >
-              <option value="">请选择词书</option>
-              {books.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {book && book.name.length > 20 && (
-            <p className={styles.selectedBook} aria-hidden>
-              {book.name}
-            </p>
-          )}
-          {bookError && (
-            <p className={styles.error} role="alert">
-              词书读取失败，暂时无法估算天数。
-            </p>
-          )}
-          <TargetField
-            id="daily-reading-target"
-            label="每天背词数"
-            estimateLabel="背完这套词书需要多少天？"
-            completedLabel="已背"
-            total={counts?.total}
-            remaining={counts?.remaining.reading}
-            value={fields.reading}
-            readOnly={!editing || saving}
-            onChange={(reading) => setDraft({ ...fields, reading })}
-          />
-          <TargetField
-            id="daily-dictation-target"
-            label="每天默写词数"
-            estimateLabel="默完这套词书需要多少天？"
-            completedLabel="已默写"
-            total={counts?.total}
-            remaining={counts?.remaining.dictation}
-            value={fields.dictation}
-            readOnly={!editing || saving}
-            onChange={(dictation) => setDraft({ ...fields, dictation })}
-          />
-          <p className={styles.savedNote}>词书用于估算天数。背词和默写各自累计，默写对错都计入完成数量。</p>
-          {message && !bookToClear && (
-            <p className={styles.error} role="alert">
-              {message}
-            </p>
-          )}
-          {editing ? (
-            <div className={styles.formActions}>
-              {savedBook && (
+        <>
+          <form className={styles.form} onSubmit={submitPlan} aria-labelledby="daily-target-title">
+            <h2 id="daily-target-title" className={styles.sectionTitle}>
+              每日任务量
+            </h2>
+            <div className={styles.planFields}>
+              <label className={styles.planField}>
+                每天背词数
+                <input
+                  id="daily-reading-target"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={fields.reading}
+                  readOnly={!editing || saving}
+                  onChange={(event) => setDraft({ ...fields, reading: event.target.value })}
+                />
+              </label>
+              <label className={styles.planField}>
+                每天默写词数
+                <input
+                  id="daily-dictation-target"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={fields.dictation}
+                  readOnly={!editing || saving}
+                  onChange={(event) => setDraft({ ...fields, dictation: event.target.value })}
+                />
+              </label>
+            </div>
+            <p className={styles.savedNote}>所有词书共用这一组任务量。背词和默写分别累计，达标就能给毛球开饭。</p>
+            {message && !bookToClear && (
+              <p className={styles.error} role="alert">
+                {message}
+              </p>
+            )}
+            {editing ? (
+              <div className={styles.formActions}>
+                {savedGoal && (
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={saving}
+                    onClick={() => {
+                      setDraft(undefined)
+                      setMessage('')
+                    }}
+                  >
+                    取消
+                  </button>
+                )}
+                <button type="submit" className={styles.primary} disabled={saving}>
+                  {saving ? '正在保存…' : '保存单词计划'}
+                </button>
+              </div>
+            ) : (
+              <p className={styles.savedState} role="status">
+                已保存
+              </p>
+            )}
+          </form>
+          <section className={`${styles.form} ${styles.estimateSection}`} aria-labelledby="book-estimate-title">
+            <h2 id="book-estimate-title" className={styles.sectionTitle}>
+              词书进度估算
+            </h2>
+            <label className={styles.planField}>
+              词书
+              <select title={book?.name} value={book?.id ?? ''} onChange={(event) => setEstimateBookId(event.target.value)}>
+                <option value="">请选择词书</option>
+                {books.map(({ id, name }) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {book && book.name.length > 20 && (
+              <p className={styles.selectedBook} aria-hidden>
+                {book.name}
+              </p>
+            )}
+            {bookError && (
+              <p className={styles.error} role="alert">
+                词书读取失败，暂时无法估算天数。
+              </p>
+            )}
+            <div className={styles.planFields}>
+              <EstimateField
+                id="daily-reading-target"
+                label="背完这套词书需要多少天？"
+                completedLabel="已背"
+                total={counts?.total}
+                remaining={counts?.remaining.reading}
+                value={fields.reading}
+              />
+              <EstimateField
+                id="daily-dictation-target"
+                label="默完这套词书需要多少天？"
+                completedLabel="已默写"
+                total={counts?.total}
+                remaining={counts?.remaining.dictation}
+                value={fields.dictation}
+              />
+            </div>
+            {book && (
+              <div className={styles.formActions}>
                 <button
                   type="button"
-                  className={styles.secondary}
-                  disabled={saving}
+                  className={`${styles.secondary} ${styles.clearReading}`}
+                  aria-haspopup="dialog"
+                  disabled={clearing}
                   onClick={() => {
-                    setDraft(undefined)
                     setMessage('')
+                    setBookToClear(book)
                   }}
                 >
-                  取消
+                  清空本词书的背诵记录
                 </button>
-              )}
-              <button type="submit" className={styles.primary} disabled={saving}>
-                {saving ? '正在保存…' : '保存单词计划'}
-              </button>
-            </div>
-          ) : (
-            <p className={styles.savedState} role="status">
-              已保存
-            </p>
-          )}
-        </form>
+              </div>
+            )}
+          </section>
+        </>
       ) : (
         <p role="status">正在读取单词计划…</p>
       )}
@@ -311,7 +323,7 @@ export default function WordPlanPage() {
               <p className={styles.dialogBook}>{bookToClear.name}</p>
               <Dialog.Description as="div" className={styles.dialogDescription}>
                 <p>清空后，本词书已背诵的单词记录将会被清零，请谨慎操作。</p>
-                <p>本词书的默写和章节进度、今日练习统计，以及毛球的成长和金币也会重置。</p>
+                <p>本词书的默写和章节进度也会重置。已经计入每日任务的词数、毛球的成长和金币会保留。</p>
               </Dialog.Description>
               {message && (
                 <p className={styles.error} role="alert">

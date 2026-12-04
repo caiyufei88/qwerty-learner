@@ -1,9 +1,11 @@
 import AuthPage from './components/Auth'
 import Loading from './components/Loading'
+import SidebarLayout from './components/SidebarLayout'
 import './index.css'
-import { ErrorBook } from './pages/ErrorBook'
+import { ErrorBook, FavoriteWords } from './pages/ErrorBook'
 import { FriendLinks } from './pages/FriendLinks'
 import ImportWordsPage from './pages/Gallery-N/ImportWords'
+import WorkBuddyGuestPage from './pages/Gallery-N/ImportWords/WorkBuddyGuestPage'
 import MobilePage from './pages/Mobile'
 import TypingPage from './pages/Typing'
 import WordPlanPage from './pages/Typing/components/DailyPlan'
@@ -65,10 +67,13 @@ function Root() {
                     <Route path="word-plan" element={<WordPlanPage />} />
                     <Route path="my-pet" element={<PetPage />} />
                   </Route>
-                  <Route path="/gallery" element={<GalleryPage />} />
+                  <Route element={<SidebarLayout />}>
+                    <Route path="/gallery" element={<GalleryPage />} />
+                    <Route path="/analysis" element={<AnalysisPage />} />
+                    <Route path="/favorite-words" element={<FavoriteWords />} />
+                    <Route path="/error-book" element={<ErrorBook />} />
+                  </Route>
                   <Route path="/import-words" element={<ImportWordsPage />} />
-                  <Route path="/analysis" element={<AnalysisPage />} />
-                  <Route path="/error-book" element={<ErrorBook />} />
                   <Route path="/friend-links" element={<FriendLinks />} />
                   <Route path="/*" element={<Navigate to="/" />} />
                 </>
@@ -76,7 +81,10 @@ function Root() {
               <Route path="/mobile" element={isMobile ? <MobilePage /> : <Navigate to="/" replace />} />
             </Routes>
           ) : (
-            <AuthPage />
+            <Routes>
+              <Route path="/import-words" element={<WorkBuddyGuestPage />} />
+              <Route path="*" element={<AuthPage />} />
+            </Routes>
           )}
         </Suspense>
       </BrowserRouter>

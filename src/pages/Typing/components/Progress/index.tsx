@@ -9,10 +9,6 @@ export default function Progress({ dailyMetrics }: { dailyMetrics: DailyPractice
 
   return (
     <div className="w-full max-w-sm">
-      <div className="mb-4 flex justify-center gap-3 text-sm text-gray-600 dark:text-gray-300">
-        <span>{label}</span>
-        <span className="tabular-nums">{metric.text.replace('/', ' / ')}</span>
-      </div>
       <div
         role="progressbar"
         aria-label={label}

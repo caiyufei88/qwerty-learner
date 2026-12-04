@@ -23,11 +23,12 @@ export default function StartButton({ isLoading }: { isLoading: boolean }) {
     'enter',
     onToggleIsTyping,
     {
-      enabled: !state.isFinished,
+      enabled: !state.isFinished && !state.isTyping,
       enableOnFormTags: true,
       preventDefault: true,
       ignoreEventWhen: (event) =>
-        event.target instanceof Element && !!event.target.closest('[data-task-sidebar], [role="dialog"], [aria-haspopup="dialog"]'),
+        event.repeat ||
+        (event.target instanceof Element && !!event.target.closest('[data-task-sidebar], [role="dialog"], [aria-haspopup="dialog"]')),
     },
     [onToggleIsTyping],
   )
@@ -43,7 +44,7 @@ export default function StartButton({ isLoading }: { isLoading: boolean }) {
   const { getReferenceProps, getFloatingProps } = useInteractions([hoverButton])
 
   return (
-    <Tooltip content={`${state.isTyping ? '暂停' : '开始'} （Enter）`} className="box-content h-7 w-8 shrink-0 px-6 py-1">
+    <Tooltip content={state.isTyping ? '暂停' : '开始（Enter）'} className="box-content h-7 w-8 shrink-0 px-6 py-1">
       <div
         ref={refs.setReference}
         {...getReferenceProps()}

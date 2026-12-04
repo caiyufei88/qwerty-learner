@@ -1,3 +1,4 @@
+import { TypingContext } from '../../store'
 import Tooltip from '@/components/Tooltip'
 import { LANG_PRON_MAP } from '@/resources/soundResource'
 import { currentDictInfoAtom, phoneticConfigAtom, pronunciationConfigAtom } from '@/store'
@@ -6,12 +7,14 @@ import { PRONUNCIATION_PHONETIC_MAP } from '@/typings'
 import { CTRL } from '@/utils'
 import { Listbox, Popover, Switch, Transition } from '@headlessui/react'
 import { useAtom, useAtomValue } from 'jotai'
-import { Fragment, useCallback, useEffect, useMemo } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo } from 'react'
 import IconCheck from '~icons/tabler/check'
 import IconChevronDown from '~icons/tabler/chevron-down'
 
 const PronunciationSwitcher = () => {
-  const currentDictInfo = useAtomValue(currentDictInfoAtom)
+  const selectedDictInfo = useAtomValue(currentDictInfoAtom)
+  const chapter = useContext(TypingContext)?.state.chapterData
+  const currentDictInfo = (chapter && chapter.words[chapter.index]?.sourceDictionary) ?? selectedDictInfo
   const [pronunciationConfig, setPronunciationConfig] = useAtom(pronunciationConfigAtom)
   const [phoneticConfig, setPhoneticConfig] = useAtom(phoneticConfigAtom)
   const pronunciationList = useMemo(() => LANG_PRON_MAP[currentDictInfo.language].pronunciation, [currentDictInfo.language])

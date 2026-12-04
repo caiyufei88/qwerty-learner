@@ -1,3 +1,5 @@
+import type { Dictionary } from './resource'
+
 export * from './resource'
 
 export type PronunciationType = 'us' | 'uk' | 'romaji' | 'zh' | 'ja' | 'de' | 'hapin' | 'kk' | 'id'
@@ -27,7 +29,11 @@ export type Word = {
   notation?: string
 }
 
-export type WordWithIndex = Word & {
+export type PracticeWord = Word & {
+  sourceDictionary?: Pick<Dictionary, 'id' | 'name' | 'language' | 'languageCategory' | 'defaultPronIndex'>
+}
+
+export type WordWithIndex = PracticeWord & {
   // 在 chapter 中的原始索引
   index: number
 }

@@ -1,57 +1,51 @@
 import SettingScroll from './SettingScroll'
 import styles from './index.module.css'
-import type { ExportProgress, ImportProgress } from '@/utils/db/data-export'
 import { exportDatabase, importDatabase } from '@/utils/db/data-export'
 import * as Progress from '@radix-ui/react-progress'
-import { useCallback, useState } from 'react'
+import type { ChangeEvent } from 'react'
+import { useRef, useState } from 'react'
 
 export default function DataSetting() {
-  const [isExporting, setIsExporting] = useState(false)
+  const [operation, setOperation] = useState<'export' | 'import'>()
   const [exportProgress, setExportProgress] = useState(0)
-
-  const [isImporting, setIsImporting] = useState(false)
   const [importProgress, setImportProgress] = useState(0)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
 
-  const exportProgressCallback = useCallback(({ totalRows, completedRows, done }: ExportProgress) => {
-    if (done) {
-      setIsExporting(false)
-      setExportProgress(100)
-      return true
-    }
-    if (totalRows) {
-      setExportProgress(Math.floor((completedRows / totalRows) * 100))
-    }
-
-    return true
-  }, [])
-
-  const onClickExport = useCallback(() => {
+  async function onClickExport() {
+    setOperation('export')
     setExportProgress(0)
-    setIsExporting(true)
-    exportDatabase(exportProgressCallback)
-  }, [exportProgressCallback])
-
-  const importProgressCallback = useCallback(({ totalRows, completedRows, done }: ImportProgress) => {
-    if (done) {
-      setIsImporting(false)
-      setImportProgress(100)
-      return true
+    setMessage('')
+    setError('')
+    try {
+      await exportDatabase(setExportProgress)
+      setMessage('备份已导出。')
+    } catch {
+      setError('导出备份失败，请重试。')
+    } finally {
+      setOperation(undefined)
     }
-    if (totalRows) {
-      setImportProgress(Math.floor((completedRows / totalRows) * 100))
-    }
+  }
 
-    return true
-  }, [])
+  async function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
 
-  const onStartImport = useCallback(() => {
+    setOperation('import')
     setImportProgress(0)
-    setIsImporting(true)
-  }, [])
-
-  const onClickImport = useCallback(() => {
-    importDatabase(onStartImport, importProgressCallback)
-  }, [importProgressCallback, onStartImport])
+    setMessage('')
+    setError('')
+    try {
+      await importDatabase(file, setImportProgress)
+      setMessage('备份已恢复。')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : '导入备份失败，请重试。')
+    } finally {
+      setOperation(undefined)
+    }
+  }
 
   return (
     <SettingScroll>
@@ -59,8 +53,7 @@ export default function DataSetting() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>数据导出</span>
           <span className={styles.sectionDescription}>
-            目前，用户的练习数据<strong>仅保存在本地</strong>。如果您需要在不同的设备、浏览器或者其他非官方部署上使用 Qwerty Learner，
-            您需要手动进行数据同步和保存。为了保留您的练习进度，以及使用近期即将上线的数据分析和智能训练功能， 我们建议您及时备份您的数据。
+            下载一份备份文件，包含练习记录、每日计划和进度、宠物喂养记录，以及「我的词书」里的词书和词单。
           </span>
           <span className="pl-4 text-left text-sm font-bold leading-tight text-red-500">为了您的数据安全，请不要修改导出的数据文件。</span>
           <div className="flex h-3 w-full items-center justify-start px-5">
@@ -80,7 +73,7 @@ export default function DataSetting() {
             className="my-btn-primary ml-4 disabled:bg-gray-300"
             type="button"
             onClick={onClickExport}
-            disabled={isExporting}
+            disabled={Boolean(operation)}
             title="导出数据"
           >
             导出数据
@@ -89,7 +82,7 @@ export default function DataSetting() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>数据导入</span>
           <span className={styles.sectionDescription}>
-            请注意，导入数据将<strong className="text-sm font-bold text-red-500"> 完全覆盖 </strong>当前数据。请谨慎操作。
+            导入会<strong className="text-sm font-bold text-red-500">覆盖本浏览器中对应的数据</strong>。旧版备份只恢复练习记录。
           </span>
 
           <div className="flex h-3 w-full items-center justify-start px-5">
@@ -108,13 +101,24 @@ export default function DataSetting() {
           <button
             className="my-btn-primary ml-4 disabled:bg-gray-300"
             type="button"
-            onClick={onClickImport}
-            disabled={isImporting}
+            onClick={() => inputRef.current?.click()}
+            disabled={Boolean(operation)}
             title="导入数据"
           >
             导入数据
           </button>
+          <input ref={inputRef} type="file" accept=".gz,application/gzip" onChange={onFileChange} hidden />
         </div>
+        {message && (
+          <p role="status" className="px-4 text-sm text-emerald-700 dark:text-emerald-300">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="px-4 text-sm text-red-600 dark:text-red-300">
+            {error}
+          </p>
+        )}
       </div>
     </SettingScroll>
   )

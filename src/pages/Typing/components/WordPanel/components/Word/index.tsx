@@ -25,7 +25,7 @@ import {
   typingDelayMsAtom,
   wordDictationConfigAtom,
 } from '@/store'
-import type { Word } from '@/typings'
+import type { PracticeWord, Word } from '@/typings'
 import { CTRL, getUtcStringForMixpanel, isImeText, straightenQuotes } from '@/utils'
 import { useSaveWordRecord } from '@/utils/db'
 import { useAtomValue } from 'jotai'
@@ -38,10 +38,12 @@ const vowelLetters = ['A', 'E', 'I', 'O', 'U']
 export default function WordComponent({
   word,
   onFinish,
+  isPracticeFocused,
   pronunciationFollowUp,
 }: {
-  word: Word
-  onFinish: () => void
+  word: PracticeWord
+  onFinish: (skipRepeats?: boolean) => void
+  isPracticeFocused: boolean
   pronunciationFollowUp?: PronunciationFollowUp
 }) {
   // eslint-disable-next-line  @typescript-eslint/no-non-null-assertion
@@ -54,12 +56,13 @@ export default function WordComponent({
   const isIgnoreCase = useAtomValue(isIgnoreCaseAtom)
   const typingDelayMs = useAtomValue(typingDelayMsAtom)
   const isShowAnswerOnHover = useAtomValue(isShowAnswerOnHoverAtom)
-  const saveWordRecord = useSaveWordRecord()
   // const wordLogUploader = useMixPanelWordLogUploader(state)
   const [playKeySound, playBeepSound, playHintSound] = useKeySounds()
   const pronunciationIsOpen = useAtomValue(pronunciationIsOpenAtom)
   const [isHoveringWord, setIsHoveringWord] = useState(false)
-  const { id: bookId, language: currentLanguage, languageCategory: currentLanguageCategory } = useAtomValue(currentDictInfoAtom)
+  const currentDictionary = useAtomValue(currentDictInfoAtom)
+  const { id: bookId, language: currentLanguage, languageCategory: currentLanguageCategory } = word.sourceDictionary ?? currentDictionary
+  const saveWordRecord = useSaveWordRecord(bookId)
   const currentChapter = useAtomValue(currentChapterAtom)
 
   const [showTipAlert, setShowTipAlert] = useState(false)
@@ -380,16 +383,58 @@ export default function WordComponent({
   }, [wordState.isFinished])
 
   useEffect(() => {
-    if (!wordState.isFinished || completedWordRef.current !== word || !state.isTyping) return
+    if (!state.isTyping || !isPracticeFocused) return
+    const isComplete = wordState.isFinished && completedWordRef.current === word
 
-    if (typingDelayMs === 0) {
+    if (isComplete && typingDelayMs === 0) {
       onFinish()
       return
     }
 
-    const timer = window.setTimeout(onFinish, typingDelayMs)
-    return () => window.clearTimeout(timer)
-  }, [onFinish, state.isTyping, typingDelayMs, word, wordState.isFinished])
+    let advanced = false
+    const advance = (skipRepeats = false) => {
+      if (advanced) return
+      advanced = true
+      if (isComplete) {
+        onFinish(skipRepeats)
+      } else {
+        dispatch({ type: TypingStateActionType.SKIP_WORD })
+      }
+    }
+
+    const onEnter = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'Enter' ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.keyCode === 229 ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          'input, select, [contenteditable="true"], [data-favorite-word], [data-task-sidebar], [role="dialog"], [role="menu"], [role="listbox"], [role="switch"], [aria-haspopup="dialog"]',
+        )
+      )
+        return
+
+      // Use Enter for the word transition, including when a toolbar button still has focus.
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) advance(true)
+    }
+
+    const timer = isComplete ? window.setTimeout(() => advance(), typingDelayMs) : undefined
+    window.addEventListener('keydown', onEnter, true)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('keydown', onEnter, true)
+    }
+  }, [dispatch, onFinish, state.isTyping, isPracticeFocused, typingDelayMs, word, wordState.isFinished])
 
   useEffect(() => {
     if (wordState.wrongCount >= (wordDictationConfig.isOpen ? 1 : 4)) {
@@ -400,13 +445,21 @@ export default function WordComponent({
   const letterCount = wordState.displayWord.length
   const enteredCount = wordState.letterStates.filter((letterState) => letterState === 'correct').length
   const inputProgress = letterCount ? (enteredCount / letterCount) * 100 : 0
+  const fitEnglishWord = currentLanguage === 'en' && letterCount > 0 && window.CSS?.supports('font-size', '1cqw')
+  // The prompt has fixed letter spacing and speaker space. The input has proportional tracking.
+  const promptSpacing = letterCount * 0.32 + (pronunciationIsOpen ? 3.5 : 0)
+  const promptFit = `calc((100cqw - ${promptSpacing}rem) / ${letterCount * 0.61})`
+  const inputFit = `calc((100cqw - 0.25rem) / ${letterCount * 0.71})`
+  const fittedFontSize = fitEnglishWord ? `clamp(16px, min(${promptFit}, ${inputFit}), ${foreignFont}px)` : undefined
 
   return (
     <>
-      <InputHandler updateInput={handleUpdateInput} onImeText={showImeTipForAWhile} />
+      <InputHandler updateInput={handleUpdateInput} onImeText={showImeTipForAWhile} language={currentLanguage} />
       <div
         lang={currentLanguageCategory !== 'code' ? currentLanguageCategory : 'en'}
-        className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)] items-center gap-y-5 pt-6"
+        className={`grid w-full grid-cols-[minmax(0,1fr)_minmax(0,max-content)_minmax(0,1fr)] items-center gap-y-5 pt-6 ${
+          fitEnglishWord ? '[container-type:inline-size]' : ''
+        }`}
       >
         <div
           role="group"
@@ -414,7 +467,7 @@ export default function WordComponent({
           className={`col-start-2 min-w-0 break-all font-mono leading-tight tracking-[0.18em] ${
             wordState.hasWrong ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'
           }`}
-          style={{ fontSize: foreignFont * 0.9 }}
+          style={{ fontSize: fittedFontSize ? `calc(${fittedFontSize} * 0.9)` : foreignFont * 0.9 }}
         >
           <span className="whitespace-pre-wrap">{wordState.inputWord.replaceAll(EXPLICIT_SPACE, ' ')}</span>
           <span aria-hidden="true" className="inline-block h-[.95em] w-px bg-current align-[-.08em]" />
@@ -441,6 +494,7 @@ export default function WordComponent({
           data-tip="按 Tab 快捷键显示完整单词"
         >
           <div
+            data-practice-word
             onMouseEnter={() => handleHoverWord(true)}
             onMouseLeave={() => handleHoverWord(false)}
             className={`flex min-w-0 flex-wrap items-center tracking-[0.12em] ${isTextSelectable && 'select-all'} ${
@@ -448,7 +502,15 @@ export default function WordComponent({
             }`}
           >
             {wordState.displayWord.split('').map((t, index) => {
-              return <Letter key={`${index}-${t}`} letter={t} visible={getLetterVisible(index)} state={wordState.letterStates[index]} />
+              return (
+                <Letter
+                  key={`${index}-${t}`}
+                  letter={t}
+                  visible={getLetterVisible(index)}
+                  state={wordState.letterStates[index]}
+                  fontSize={fittedFontSize}
+                />
+              )
             })}
           </div>
           {pronunciationIsOpen && (

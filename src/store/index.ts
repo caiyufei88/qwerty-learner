@@ -89,6 +89,10 @@ export const reviewModeInfoAtom = reviewInfoAtom({
   reviewRecord: undefined as ReviewRecord | undefined,
 })
 export const isReviewModeAtom = atom((get) => get(reviewModeInfoAtom).isReviewMode)
+export const collectionReviewNameAtom = atom((get) => {
+  const collection = get(reviewModeInfoAtom).collection
+  if (collection) return collection === 'favorite-words' ? '收藏单词' : '错题本'
+})
 
 export const phoneticConfigAtom = atomForConfig('phoneticConfig', {
   isOpen: true,

@@ -7,7 +7,7 @@ const localBookPrefix = 'local-wordbook:'
 export const localBookCategory = '我的词书'
 export const maxLocalWordBookNameLength = 80
 
-type WordSetDraft = { name: string; words: Word[] }
+type WordSetDraft = { name: string; words: Word[]; inboxId?: string }
 
 class WordBookDB extends Dexie {
   books!: Table<Dictionary & { createdAt: number }, string>
@@ -20,6 +20,7 @@ class WordBookDB extends Dexie {
 }
 
 const db = new WordBookDB()
+export { db as localWordBooksDb }
 
 function getLocalWordSets(book: Dictionary) {
   return book.wordSets ?? [{ id: book.id, name: book.name, length: book.length }]
@@ -58,10 +59,10 @@ export async function renameLocalWordSet(bookId: string, wordSetId: string, name
 
 function prepareWordSets(drafts: WordSetDraft[]) {
   if (!drafts.length) throw new Error('请至少导入一份词单')
-  const wordSets = drafts.map(({ name, words }) => {
+  const wordSets = drafts.map(({ name, words, inboxId }) => {
     const trimmedName = name.trim()
     if (!words.length || !trimmedName || trimmedName.length > maxLocalWordBookNameLength) throw new Error('词单内容或名称无效')
-    return { id: crypto.randomUUID(), name: trimmedName, length: words.length }
+    return { id: inboxId ?? crypto.randomUUID(), name: trimmedName, length: words.length }
   })
   return {
     wordSets,
@@ -70,37 +71,56 @@ function prepareWordSets(drafts: WordSetDraft[]) {
   }
 }
 
+async function excludeSavedImports(drafts: WordSetDraft[]) {
+  const incoming = new Set(drafts.flatMap(({ inboxId }) => (inboxId ? [inboxId] : [])))
+  if (!incoming.size) return { drafts }
+  const saved = new Map<string, Dictionary>()
+  await db.books.each((book) => {
+    for (const set of getLocalWordSets(book)) {
+      if (incoming.has(set.id)) saved.set(set.id, book)
+    }
+  })
+  return {
+    drafts: drafts.filter(({ inboxId }) => !inboxId || !saved.has(inboxId)),
+    existing: saved.values().next().value,
+  }
+}
+
 export async function saveLocalWordBook(name: string, drafts: WordSetDraft[]) {
   const trimmedName = name.trim()
   if (!trimmedName || trimmedName.length > maxLocalWordBookNameLength) throw new Error('词书名称长度无效')
-  const { wordSets, words, chapterCount } = prepareWordSets(drafts)
-  const id = `local-${crypto.randomUUID()}`
-  const book: Dictionary = {
-    id,
-    name: trimmedName,
-    description: '从本地文件导入',
-    category: localBookCategory,
-    tags: [localBookCategory],
-    url: localBookPrefix + id,
-    length: words.length,
-    chapterCount,
-    wordSets,
-    language: 'en',
-    languageCategory: 'en',
-  }
-  await db.transaction('rw', db.books, db.wordLists, async () => {
+  return db.transaction('rw', db.books, db.wordLists, async () => {
+    const pending = await excludeSavedImports(drafts)
+    if (!pending.drafts.length && pending.existing) return pending.existing
+    const { wordSets, words, chapterCount } = prepareWordSets(pending.drafts)
+    const id = `local-${crypto.randomUUID()}`
+    const book: Dictionary = {
+      id,
+      name: trimmedName,
+      description: '从本地文件导入',
+      category: localBookCategory,
+      tags: [localBookCategory],
+      url: localBookPrefix + id,
+      length: words.length,
+      chapterCount,
+      wordSets,
+      language: 'en',
+      languageCategory: 'en',
+    }
     await db.books.add({ ...book, createdAt: Date.now() })
     await db.wordLists.add({ id, words })
+    return book
   })
-  return book
 }
 
 export async function appendLocalWordSets(id: string, drafts: WordSetDraft[]) {
-  const { wordSets, words, chapterCount } = prepareWordSets(drafts)
   return db.transaction('rw', db.books, db.wordLists, async () => {
     const book = await db.books.get(id)
     const list = await db.wordLists.get(id)
     if (!book || !list || book.length !== list.words.length) throw new Error('找不到完整的词书')
+    const pending = await excludeSavedImports(drafts)
+    if (drafts.length && !pending.drafts.length) return list.words
+    const { wordSets, words, chapterCount } = prepareWordSets(pending.drafts)
     await db.books.update(id, {
       wordSets: [...getLocalWordSets(book), ...wordSets],
       chapterCount: book.chapterCount + chapterCount,

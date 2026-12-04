@@ -89,16 +89,6 @@ export default function AuthPage() {
               </div>
             </div>
 
-            <div className="mb-8">
-              <p className="mb-2 text-sm font-semibold text-indigo-500 dark:text-indigo-400">
-                {isRegistering ? '第一次来？' : '继续你的学习'}
-              </p>
-              <h1 className="text-3xl font-bold tracking-tight">{isRegistering ? '创建你的账户' : '欢迎回来'}</h1>
-              <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-slate-400">
-                {isRegistering ? '一个名字、一个密码，就可以开始。' : '输入你的名字和密码，接着上次继续。'}
-              </p>
-            </div>
-
             <form onSubmit={handleSubmit} noValidate aria-busy={isSubmitting}>
               <div className="space-y-5">
                 <div>
@@ -214,10 +204,6 @@ export default function AuthPage() {
               >
                 {isRegistering ? '返回登录' : '创建账户'}
               </a>
-            </p>
-
-            <p className="mt-6 text-center text-xs leading-5 text-slate-400 dark:text-slate-500">
-              账户只保存在当前浏览器，用于标识使用者，不会上传。
             </p>
           </section>
         </div>

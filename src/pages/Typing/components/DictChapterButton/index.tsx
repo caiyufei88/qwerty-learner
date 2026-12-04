@@ -1,5 +1,5 @@
 import Tooltip from '@/components/Tooltip'
-import { currentChapterAtom, currentDictInfoAtom, isReviewModeAtom } from '@/store'
+import { collectionReviewNameAtom, currentChapterAtom, currentDictInfoAtom, isReviewModeAtom } from '@/store'
 import { getChapterGroups, getChapterTitle } from '@/utils/dictionaryChapters'
 import range from '@/utils/range'
 import { Listbox, Transition } from '@headlessui/react'
@@ -13,7 +13,8 @@ export const DictChapterButton = () => {
   const [currentChapter, setCurrentChapter] = useAtom(currentChapterAtom)
   const chapterGroups = getChapterGroups(currentDictInfo)
   const isReviewMode = useAtomValue(isReviewModeAtom)
-  const dictionaryLabel = isReviewMode ? `${currentDictInfo.name} 错题复习` : currentDictInfo.name
+  const collectionReviewName = useAtomValue(collectionReviewNameAtom)
+  const dictionaryLabel = collectionReviewName ?? (isReviewMode ? `${currentDictInfo.name} 错题复习` : currentDictInfo.name)
   const chapterTitle = getChapterTitle(currentDictInfo, currentChapter)
 
   const handleKeyDown: React.KeyboardEventHandler<HTMLButtonElement> = (event) => {

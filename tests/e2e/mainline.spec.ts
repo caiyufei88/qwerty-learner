@@ -10,18 +10,34 @@ const SECOND_WORD = 'explosive'
 
 async function readWord(page: Page): Promise<string> {
   return page.evaluate(() => {
-    return [...document.querySelectorAll('span.font-mono')]
-      .filter((span) => Number.parseFloat(getComputedStyle(span).fontSize) >= 40)
+    return [...document.querySelectorAll('[data-practice-word] > span')]
       .map((span) => (span.textContent === '\u2423' ? ' ' : span.textContent ?? ''))
       .join('')
   })
 }
 
+async function readLocalWordNames(page: Page, bookId: string): Promise<string[]> {
+  return page.evaluate(async (id) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('LocalWordBooks')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      return await new Promise<string[]>((resolve, reject) => {
+        const request = db.transaction('wordLists', 'readonly').objectStore('wordLists').get(id)
+        request.onsuccess = () => resolve(request.result.words.map((word: { name: string }) => word.name))
+        request.onerror = () => reject(request.error)
+      })
+    } finally {
+      db.close()
+    }
+  }, bookId)
+}
+
 async function letterClass(page: Page, index: number): Promise<string> {
   return page.evaluate((letterIndex) => {
-    const letters = [...document.querySelectorAll('span.font-mono')].filter(
-      (span) => Number.parseFloat(getComputedStyle(span).fontSize) >= 40,
-    )
+    const letters = [...document.querySelectorAll('[data-practice-word] > span')]
     return letters[letterIndex]?.className ?? ''
   }, index)
 }
@@ -40,7 +56,7 @@ async function practiceAccuracy(page: Page): Promise<number> {
 
 async function typeWord(page: Page, word: string) {
   for (const letter of word) {
-    await page.keyboard.press(letter)
+    await page.keyboard.press(letter === ' ' ? 'Space' : letter)
   }
 }
 
@@ -304,24 +320,17 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   const originalWords = Array.from({ length: 20 }, (_, index) => `word${String.fromCharCode(97 + index)}`).concat('cat')
 
   await page.goto('/import-words')
+  await expect(page.getByRole('list', { name: '单词导入流程' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '新建词书', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'CSV', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'WorkBuddy', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: '怎么生成 CSV？' }).click()
-  await expect(page.getByText('支持 Skill 的平台包括 WorkBuddy、Kimi、DeepSeek、MiniMax、Codex、Claude Code 等。')).toBeVisible()
-  for (const [name, filename] of [
-    ['词表转 CSV', 'vocabulary-to-csv.zip'],
-    ['标记词转 CSV', 'marked-words-to-csv.zip'],
-  ]) {
-    const skill = page.getByRole('link', { name: `下载「${name}」Skill` })
-    const photo = skill.locator('..').getByRole('img')
-    await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
-    const downloadPromise = page.waitForEvent('download')
-    await skill.click()
-    expect((await downloadPromise).suggestedFilename()).toBe(filename)
-  }
-  await page.getByRole('link', { name: '返回导入单词' }).click()
+  await expect(page.getByRole('link', { name: '下载「词表转 CSV」Skill' })).toBeVisible()
+  await page.getByRole('link', { name: '返回新建词书' }).click()
   await page.getByLabel('单词表 CSV').setInputFiles(csv('原词单', originalWords))
+  await expect(page.getByRole('form', { name: '核对词条' }).getByRole('table').locator('..')).toHaveCSS('max-height', '768px')
   await page.getByLabel('词书名称', { exact: true }).fill('阅读词书')
-  await page.getByRole('button', { name: '保存到我的词书' }).click()
+  await page.getByRole('button', { name: '创建词书并保存' }).click()
   await expect(page.getByRole('region', { name: '原词单', exact: true })).toBeVisible()
 
   // Recreate the on-disk shape of a word book saved before word sets existed.
@@ -362,11 +371,73 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   await page.goto(legacyBookUrl)
   await expect(legacyChapter).toContainText('练习 1 次')
 
-  await page.getByRole('link', { name: '追加词单' }).click()
-  await page.getByLabel('单词表 CSV').setInputFiles([csv('第二篇', ['bee', 'cow']), csv('第三篇', ['dog'])])
-  await expect(page.getByLabel('词单名称')).toHaveValue('第二篇')
-  await page.getByRole('button', { name: '添加 2 份词单' }).click()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  const bookCard = page.getByRole('button', { name: '选择词书 阅读词书', exact: true })
+  await bookCard.hover()
+  await expect(bookCard).toHaveAttribute('aria-pressed', 'true')
+  await expect(bookCard).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByRole('button', { name: '进入', exact: true }).click()
+  await expect(page.getByRole('region', { name: '阅读词书', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(bookCard).toHaveAttribute('aria-pressed', 'false')
+  await bookCard.hover()
+  await page.getByRole('link', { name: '追加单词', exact: true }).click()
+  await expect(page.getByRole('region', { name: '目标词书' }).getByText('阅读词书', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '选择 CSV 文件' })).toBeVisible()
+  await expect(page.getByText('试用示例')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'WorkBuddy', exact: true })).toHaveCount(0)
+  await page.getByLabel('单词表 CSV').setInputFiles([csv('第二篇', ['bee', 'cow', 'bee', 'cat']), csv('第三篇', ['dog'])])
+  await expect(page.getByRole('table', { name: '词单预览' }).locator('..')).toHaveCSS('max-height', '768px')
+  await page.getByRole('link', { name: '怎么生成 CSV？' }).click()
+  await expect(page.getByRole('heading', { name: '第一步：在 Agent 里运行 skill' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '第二步：下载 CSV 并导入' })).toBeVisible()
+  await expect(page.getByText(/^支持 skill 的 Agent 包括 WorkBuddy/)).toBeVisible()
+  for (const [title, filename, alt, caption, operationAlt] of [
+    ['词表转 CSV', 'vocabulary-to-csv.zip', '教材中的中英文词表照片', '所有单词和短语', 'WorkBuddy 里选中词表转 CSV Skill 并上传词表图片'],
+    [
+      '标记词转 CSV',
+      'marked-words-to-csv.zip',
+      '阅读文章照片，部分单词和短语下方有手写标记',
+      '未标记的词不会收录',
+      'WorkBuddy 里选中标记词转 CSV Skill 并上传带标记的阅读图片',
+    ],
+  ]) {
+    const skill = page.getByRole('link', { name: `下载「${title}」Skill` })
+    const card = skill.locator('..')
+    const example = card.getByRole('figure').filter({ hasText: caption })
+    const operation = card.getByRole('figure').filter({ hasText: '操作示例截图：' })
+    for (const [figure, imageAlt] of [
+      [example, alt],
+      [operation, operationAlt],
+    ] as const) {
+      const preview = figure.getByRole('button', { name: imageAlt })
+      await preview.click()
+      const dialog = page.getByRole('dialog')
+      const image = dialog.getByRole('img', { name: imageAlt })
+      await expect(image).toBeVisible()
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0)
+      expect(page.context().pages()).toHaveLength(1)
+      await dialog.getByRole('button', { name: 'Close' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(preview).toBeFocused()
+    }
+    const downloadPromise = page.waitForEvent('download')
+    await skill.click()
+    const download = await downloadPromise
+    expect(download.suggestedFilename()).toBe(filename)
+    expect(readFileSync((await download.path())!)).toEqual(readFileSync(`public/${filename}`))
+  }
+  await expect(page.getByRole('link', { name: '返回追加单词', exact: true })).toBeVisible()
+  await page.getByRole('banner').getByRole('link', { name: '返回', exact: true }).click()
+  await page.getByRole('button', { name: '编辑词单名称' }).click()
+  await expect(page.getByRole('textbox', { name: '词单名称', exact: true })).toHaveValue('第二篇')
+  await page.getByRole('button', { name: '确认追加 5 条单词' }).click()
   await expect(page.getByText('3 份词单 · 4 章节')).toBeVisible()
+  const savedBookId = new URL(page.url()).searchParams.get('book')!
+  const savedWords = await readLocalWordNames(page, savedBookId)
+  expect(savedWords).toHaveLength(26)
+  expect(savedWords.filter((word) => word === 'bee')).toHaveLength(2)
+  expect(savedWords.filter((word) => word === 'cat')).toHaveLength(2)
   await expect(legacyChapter).toContainText('练习 1 次')
   await page.getByRole('button', { name: '重命名词单 第二篇' }).click()
   await page.getByLabel('词单名称').fill('第二篇改名')
@@ -385,6 +456,156 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   await expect.poll(() => readWord(page)).toBe('bee')
 })
 
+test('advances on Enter and fits long English phrases while preserving the automatic delay', async ({ page }) => {
+  const phrase = 'the rich supply of nervous nerves'
+  const delay = 3500
+  await page.addInitScript((milliseconds) => localStorage.setItem('typingDelayMs', JSON.stringify(milliseconds)), delay)
+  await page.clock.install()
+  await page.goto('/import-words')
+  await page.getByLabel('单词表 CSV').setInputFiles({
+    name: '短语练习.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`word,translation\ncat,猫\n${phrase},丰富的神经\ndog,狗`),
+  })
+  await page.getByRole('button', { name: '创建词书并保存' }).click()
+  await page
+    .getByRole('region', { name: '短语练习', exact: true })
+    .getByRole('button', { name: /^第 1 章/ })
+    .click()
+  await expect.poll(() => readWord(page)).toBe('cat')
+  await expect(page.locator('[data-practice-word] > span').first()).toHaveCSS('font-size', '48px')
+  await page.keyboard.press('Enter')
+  await typeWord(page, 'cat')
+  const progress = page.getByRole('progressbar', { name: '当前单词输入进度' })
+  await expect(progress).toHaveAttribute('aria-valuenow', '3')
+
+  await page.keyboard.press('Enter')
+  await expect.poll(() => readWord(page), { timeout: 1500 }).toBe(phrase)
+  await expect(page.getByText('按任意键继续', { exact: true })).toBeHidden()
+  await page.clock.runFor(delay)
+  expect(await readWord(page)).toBe(phrase)
+  expect(
+    await page
+      .locator('[data-practice-word] > span')
+      .evaluateAll((letters) => new Set(letters.map((letter) => letter.getBoundingClientRect().top)).size),
+  ).toBe(1)
+
+  await typeWord(page, phrase)
+  await expect(progress).toHaveAttribute('aria-valuenow', String(phrase.length))
+  const typedPhrase = page.getByRole('group', { name: '单词输入' }).getByText(phrase, { exact: true })
+  expect(
+    await typedPhrase.evaluate((text) => {
+      const range = document.createRange()
+      range.selectNodeContents(text)
+      return range.getClientRects().length
+    }),
+  ).toBe(1)
+  expect(await readWord(page)).toBe(phrase)
+  await page.clock.runFor(delay)
+  await expect.poll(() => readWord(page)).toBe('dog')
+})
+
+test('suspends timing in the background and resumes practice on focus without an overlay', async ({ page }) => {
+  const delay = 1500
+  const time = new Date()
+  await page.clock.install({ time })
+  await page.clock.pauseAt(new Date(time.getTime() + 1000))
+  await page.addInitScript((milliseconds) => localStorage.setItem('typingDelayMs', JSON.stringify(milliseconds)), delay)
+  await page.goto('/')
+  await expect.poll(() => readWord(page)).toBe(FIRST_WORD)
+  await page.keyboard.press('Enter')
+  await typeWord(page, FIRST_WORD)
+  const progress = page.getByRole('progressbar', { name: '当前单词输入进度' })
+  await expect(progress).toHaveAttribute('aria-valuenow', String(FIRST_WORD.length))
+
+  const practiceTime = page
+    .getByText('今日用时', { exact: true })
+    .locator('..')
+    .getByText(/^\d{2}:\d{2}$/)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.clock.runFor(delay * 3)
+  await expect(practiceTime).toHaveText('00:00')
+  expect(await readWord(page)).toBe(FIRST_WORD)
+  await expect(page.getByText(/按任意键(?:开始|继续)/)).toBeHidden()
+
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await page.clock.runFor(delay)
+  await expect.poll(() => readWord(page)).toBe(SECOND_WORD)
+  await expect(practiceTime).toHaveText('00:01')
+  await expect(page.getByText(/按任意键(?:开始|继续)/)).toBeHidden()
+
+  await page.getByRole('button', { name: '暂停', exact: true }).click()
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+  })
+  await expect(page.getByText('按任意键继续', { exact: true })).toBeVisible()
+})
+
+test('skips unfinished practice with Enter and saves the previous word to a separate favorites list', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('typingDelayMs', '5000'))
+  await page.goto('/')
+  await expect.poll(() => readWord(page)).toBe(FIRST_WORD)
+  await expect(page.getByText('今日背诵进度', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('progressbar', { name: '今日背诵进度' })).toBeVisible()
+
+  await page.keyboard.press('Enter')
+  await typeWord(page, 'ca')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => readWord(page)).toBe(SECOND_WORD)
+  await expect(page.getByRole('progressbar', { name: '当前单词输入进度' })).toHaveAttribute('aria-valuenow', '0')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => readWord(page)).toBe('numerous')
+  await expect(page.getByText('按任意键继续', { exact: true })).toBeHidden()
+
+  await typeWord(page, 'numerous')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => readWord(page)).toBe('govern')
+  const star = page.getByRole('button', { name: '收藏 numerous', exact: true })
+  await expect(star).toHaveAttribute('aria-pressed', 'false')
+  await star.press('Enter')
+  await expect(star).toHaveAttribute('aria-pressed', 'true')
+  expect(await readWord(page)).toBe('govern')
+
+  const sidebar = page.getByRole('navigation', { name: '任务栏' })
+  const favorites = sidebar.getByRole('link', { name: '收藏单词', exact: true })
+  await expect(favorites.locator('xpath=following-sibling::*[1]')).toHaveAttribute('href', '/error-book')
+  await favorites.click()
+  await expect(page.getByRole('heading', { name: '收藏单词' })).toBeVisible()
+  await expect(page.getByText('numerous', { exact: true })).toBeVisible()
+  await expect(page.getByText('众多的', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('numerous', { exact: true })).toBeVisible()
+  await page.getByText('numerous', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  await sidebar.getByRole('link', { name: '错题本', exact: true }).click()
+  await expect(page.getByText('暂无错题', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '复习错题', exact: true })).toBeDisabled()
+
+  await favorites.click()
+  await page.getByRole('button', { name: '复习收藏', exact: true }).click()
+  await expect(page).toHaveURL('/')
+  const toolbar = page.getByRole('navigation', { name: '练习工具栏' })
+  await expect(toolbar.getByRole('link', { name: '收藏单词', exact: true })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+  await expect.poll(() => readWord(page)).toBe('numerous')
+  await typeWord(page, 'numerous')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: '练习其他章节', exact: true }).click()
+  await expect(page).toHaveURL('/gallery')
+  await expect(page.getByRole('button', { name: '选择词书 收藏单词', exact: true })).toHaveCount(0)
+
+  await favorites.click()
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出 CSV', exact: true }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toMatch(/^FavoriteWords_.*\.csv$/)
+  expect(readFileSync((await download.path())!, 'utf8')).toContain('numerous')
+  await page.getByRole('button', { name: '取消收藏 numerous', exact: true }).click()
+  await expect(page.getByText('暂无收藏', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '复习收藏', exact: true })).toBeDisabled()
+})
+
 test('supports compact error book batch deletion, CSV export, and review navigation', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('按任意键开始')).toBeVisible()
@@ -398,11 +619,12 @@ test('supports compact error book batch deletion, CSV export, and review navigat
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('wordRecords', 'readwrite')
       const store = tx.objectStore('wordRecords')
-      for (const [word, wrongCount] of [
-        ['cancel', 2],
-        ['explosive', 1],
+      for (const [dict, word, wrongCount] of [
+        ['cet4', 'cancel', 2],
+        ['cet4', 'explosive', 1],
+        ['cet6', 'obligation', 3],
       ] as const) {
-        store.add({ dict: 'cet4', chapter: 0, timeStamp, word, timing: [], wrongCount, mistakes: {}, inErrorBook: true })
+        store.add({ dict, chapter: 0, timeStamp, word, timing: [], wrongCount, mistakes: {}, inErrorBook: true })
       }
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error)
@@ -432,6 +654,161 @@ test('supports compact error book batch deletion, CSV export, and review navigat
   expect(readFileSync(downloadPath!, 'utf8')).toContain('explosive')
 
   await page.getByRole('button', { name: '复习错题', exact: true }).click()
-  await expect(page).toHaveURL('http://127.0.0.1:4173/')
-  await expect(page.getByText('按任意键开始')).toBeVisible()
+  await expect(page).toHaveURL('/')
+  const toolbar = page.getByRole('navigation', { name: '练习工具栏' })
+  await expect(toolbar.getByRole('link', { name: '错题本', exact: true })).toBeVisible()
+  await expect(toolbar.getByRole('button', { name: '暂停', exact: true })).toBeVisible()
+  await expect.poll(() => readWord(page)).toBe('explosive')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => readWord(page)).toBe('obligation')
+  await expect(page.getByText(/义务， 责任/)).toBeVisible()
+  await expect(page.getByRole('button', { name: '收藏 explosive', exact: true })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('deletes a local word book and all of its practice data', async ({ page }) => {
+  await page.goto('/import-words')
+  await page.getByRole('button', { name: 'CSV', exact: true }).click()
+  await page.getByLabel('单词表 CSV').setInputFiles({
+    name: '待删除词单.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('word,translation\ncat,猫'),
+  })
+  await page.getByLabel('词书名称', { exact: true }).fill('待删除词书')
+  await page.getByRole('button', { name: '创建词书并保存' }).click()
+  await page.waitForURL(/[?&]book=/)
+  const bookId = new URL(page.url()).searchParams.get('book')!
+  await page
+    .getByRole('region', { name: '待删除词单', exact: true })
+    .getByRole('button', { name: /^第 1 章/ })
+    .click()
+
+  await page.evaluate(async (id) => {
+    const open = async (name: string) =>
+      new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+    const write = async (database: IDBDatabase, stores: string[], seed: (tx: IDBTransaction) => void) => {
+      await new Promise<void>((resolve, reject) => {
+        const tx = database.transaction(stores, 'readwrite')
+        seed(tx)
+        tx.oncomplete = () => resolve()
+        tx.onabort = () => reject(tx.error)
+      })
+      database.close()
+    }
+    const now = new Date()
+    const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const timeStamp = Math.floor(now.getTime() / 1000)
+    const records = await open('RecordDB')
+    await write(records, ['wordRecords', 'chapterRecords', 'reviewRecords', 'practiceTimes'], (tx) => {
+      for (const dict of [id, 'cet4']) {
+        tx.objectStore('wordRecords').add({
+          dict,
+          word: 'cat',
+          chapter: 0,
+          timeStamp,
+          timing: [],
+          wrongCount: 1,
+          mistakes: {},
+          inErrorBook: true,
+        })
+        tx.objectStore('chapterRecords').add({
+          dict,
+          chapter: 0,
+          timeStamp,
+          time: dict === id ? 30 : 20,
+          correctCount: 1,
+          wrongCount: 0,
+          wordCount: 1,
+          correctWordIndexes: [0],
+          wordNumber: 1,
+          wordRecordIds: [],
+        })
+        tx.objectStore('reviewRecords').add({ dict, index: 0, createTime: timeStamp, isFinished: false, words: [] })
+      }
+      tx.objectStore('practiceTimes').put({ day, seconds: 50 })
+    })
+    const plan = await open('DailyVocabularyPlan')
+    await write(plan, ['goals', 'words', 'bookDays'], (tx) => {
+      tx.objectStore('goals').put({ id: 'active', reading: 1, dictation: 1, estimateBookId: id })
+      for (const bookId of [id, 'cet4']) {
+        tx.objectStore('words').put({ bookId, word: 'cat', read: true })
+        tx.objectStore('bookDays').put({
+          bookId,
+          day,
+          fed: 0,
+          practiced: { reading: ['cat'], dictation: [] },
+          today: { reading: ['cat'], dictation: [] },
+        })
+      }
+    })
+  }, bookId)
+
+  await page.goto('/gallery?show=my-books')
+  await expect(page.getByRole('button', { name: '删除此词书', exact: true })).toHaveCount(0)
+  const card = page.getByRole('button', { name: '选择词书 待删除词书', exact: true })
+  await card.hover()
+  await page.getByRole('button', { name: '删除此词书', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '删除“待删除词书”？' })
+  await expect(confirmation).toContainText('所有背诵记录')
+  await confirmation.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(card).toBeVisible()
+  await card.hover()
+  await page.getByRole('button', { name: '删除此词书', exact: true }).click()
+  await confirmation.getByRole('button', { name: '确认删除', exact: true }).click()
+  await expect(confirmation).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+
+  const result = await page.evaluate(async (id) => {
+    const read = async (name: string, stores: string[]) => {
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      const values = await new Promise<Record<string, any[]>>((resolve, reject) => {
+        const tx = database.transaction(stores, 'readonly')
+        const entries = stores.map((store) => [store, []] as [string, any[]])
+        for (const store of stores) {
+          const request = tx.objectStore(store).getAll()
+          request.onsuccess = () => {
+            entries.find(([name]) => name === store)![1] = request.result
+          }
+        }
+        tx.oncomplete = () => resolve(Object.fromEntries(entries))
+        tx.onabort = () => reject(tx.error)
+      })
+      database.close()
+      return values
+    }
+    const local = await read('LocalWordBooks', ['books', 'wordLists'])
+    const records = await read('RecordDB', ['wordRecords', 'chapterRecords', 'reviewRecords', 'practiceTimes'])
+    const plan = await read('DailyVocabularyPlan', ['goals', 'words', 'bookDays'])
+    return {
+      localCount: [...local.books, ...local.wordLists].filter((entry) => entry.id === id).length,
+      deletedRecordCounts: [records.wordRecords, records.chapterRecords, records.reviewRecords].map(
+        (entries) => entries.filter((entry) => entry.dict === id).length,
+      ),
+      retainedRecordCounts: [records.wordRecords, records.chapterRecords, records.reviewRecords].map(
+        (entries) => entries.filter((entry) => entry.dict === 'cet4').length,
+      ),
+      practiceSeconds: records.practiceTimes[0]?.seconds,
+      deletedPlanCounts: [plan.words, plan.bookDays].map((entries) => entries.filter((entry) => entry.bookId === id).length),
+      retainedPlanCounts: [plan.words, plan.bookDays].map((entries) => entries.filter((entry) => entry.bookId === 'cet4').length),
+      estimateBookId: plan.goals[0]?.estimateBookId,
+      currentDict: JSON.parse(localStorage.getItem('currentDict') ?? ''),
+    }
+  }, bookId)
+  expect(result).toEqual({
+    localCount: 0,
+    deletedRecordCounts: [0, 0, 0],
+    retainedRecordCounts: [1, 1, 1],
+    practiceSeconds: 20,
+    deletedPlanCounts: [0, 0],
+    retainedPlanCounts: [1, 1],
+    estimateBookId: undefined,
+    currentDict: 'cet4',
+  })
 })

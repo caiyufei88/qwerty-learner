@@ -6,6 +6,7 @@ import RemarkRing from './RemarkRing'
 import WordChip from './WordChip'
 import Tooltip from '@/components/Tooltip'
 import {
+  collectionReviewNameAtom,
   currentChapterAtom,
   currentDictInfoAtom,
   isReviewModeAtom,
@@ -34,6 +35,7 @@ const ResultScreen = ({ dailyMetrics }: { dailyMetrics: DailyPracticeMetrics }) 
 
   const setReviewModeInfo = useSetAtom(reviewModeInfoAtom)
   const isReviewMode = useAtomValue(isReviewModeAtom)
+  const collectionReviewName = useAtomValue(collectionReviewNameAtom)
   const chapterTitle = getChapterTitle(currentDictInfo, currentChapter)
   const nextLocation = currentDictInfo.wordSets && getChapterLocation(currentDictInfo, currentChapter + 1)
   const nextWordSet = nextLocation && nextLocation.chapterInGroup === 0 ? nextLocation.group : undefined
@@ -116,18 +118,18 @@ const ResultScreen = ({ dailyMetrics }: { dailyMetrics: DailyPracticeMetrics }) 
 
   const exitButtonHandler = useCallback(() => {
     if (isReviewMode) {
-      setCurrentChapter(0)
+      if (!collectionReviewName) setCurrentChapter(0)
       setReviewModeInfo((old) => ({ ...old, isReviewMode: false }))
     } else {
       dispatch({ type: TypingStateActionType.REPEAT_CHAPTER, shouldShuffle: false })
     }
-  }, [dispatch, isReviewMode, setCurrentChapter, setReviewModeInfo])
+  }, [collectionReviewName, dispatch, isReviewMode, setCurrentChapter, setReviewModeInfo])
 
   const onNavigateToGallery = useCallback(() => {
-    setCurrentChapter(0)
+    if (!collectionReviewName) setCurrentChapter(0)
     setReviewModeInfo((old) => ({ ...old, isReviewMode: false }))
     navigate('/gallery')
-  }, [navigate, setCurrentChapter, setReviewModeInfo])
+  }, [collectionReviewName, navigate, setCurrentChapter, setReviewModeInfo])
 
   useHotkeys(
     'enter',
@@ -179,7 +181,7 @@ const ResultScreen = ({ dailyMetrics }: { dailyMetrics: DailyPracticeMetrics }) 
         <div className="flex h-screen items-center justify-center">
           <div className="my-card relative flex w-[90%] max-w-5xl flex-col overflow-hidden rounded-3xl bg-white px-5 pb-14 pt-10 shadow-lg dark:bg-gray-800 sm:px-10 lg:w-4/5">
             <div className="text-center font-sans text-xl font-normal text-gray-900 dark:text-gray-400 md:text-2xl">
-              {`${currentDictInfo.name} ${isReviewMode ? '错题复习' : chapterTitle}`}
+              {collectionReviewName ?? `${currentDictInfo.name} ${isReviewMode ? '错题复习' : chapterTitle}`}
             </div>
             <button type="button" aria-label="关闭章节结算" className="absolute right-7 top-5" onClick={exitButtonHandler}>
               <IconX className="text-gray-400" />

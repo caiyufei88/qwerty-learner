@@ -249,7 +249,7 @@ export default function DictDetail({ dictionary: dict }: { dictionary: Dictionar
             }}
           >
             <Plus size={16} aria-hidden />
-            追加词单
+            追加单词
           </Link>
         ) : (
           <p>{dict.description}</p>

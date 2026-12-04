@@ -7,7 +7,10 @@ export type FoodId = (typeof foodIds)[number]
 export type PracticeMode = 'reading' | 'dictation'
 export type GoalSettings = { reading: number; dictation: number; estimateBookId?: string }
 export const defaultGoal: GoalSettings = { reading: 20, dictation: 20 }
-export const adultMealCount = 5
+export const adultWeight = 100
+export const slimStartWeight = 200
+export const slimTargetWeight = 120
+export const weightLossPerCoin = 2
 type StoredGoal = { id: 'active'; reading: number; dictation?: number; estimateBookId?: string }
 type LegacyTarget = { id: 'active'; target: number }
 type LegacyGoal = LegacyTarget & { mode: PracticeMode; bookId?: string }
@@ -15,9 +18,18 @@ type LegacyReward = { day: string; goal: LegacyGoal; fed: boolean }
 type LegacyCompletion = { word: string; reading: boolean; dictation: boolean }
 type LegacyDay = { day: string; fed: number; words: Record<PracticeMode, string[]>; reward?: LegacyGoal }
 type SeenWord = { bookId: string; word: string; read?: boolean; dictated?: boolean; correct?: boolean }
-type Pet = { id: 'cat'; lastFood?: FoodId }
 type LegacyMeal = { food: FoodId; grew: boolean }
 type Meal = { id: string; food: FoodId }
+type PetMeal = Meal & { day: string }
+type PetProgress = {
+  weight: number
+  phase: 'growing' | 'slimming'
+  coins: number
+  slimmingCoins: number
+  meals: PetMeal[]
+}
+type Pet = { id: 'cat'; lastFood?: FoodId; progress?: PetProgress }
+type GlobalPet = Pet & { progress: PetProgress }
 type PracticedWords = Record<PracticeMode, string[]>
 type PracticeDay = {
   day: string
@@ -26,6 +38,8 @@ type PracticeDay = {
   practiced: PracticedWords
   dailyPractice?: { words: PracticedWords; incomplete: boolean }
   reward?: LegacyMeal
+  activeMealId?: string
+  earnedCoins?: number
 }
 type BookDay = { bookId: string; day: string; fed: number; practiced: PracticedWords; today: PracticedWords; reward?: Meal }
 type LegacyRound = Pick<PracticeDay, 'day' | 'fed' | 'completed'> & {
@@ -40,10 +54,6 @@ function emptyPractice(): PracticedWords {
 
 function newDay(day: string): PracticeDay {
   return { day, fed: 0, completed: false, practiced: emptyPractice() }
-}
-
-function newBookDay(bookId: string, day: string): BookDay {
-  return { bookId, day, fed: 0, practiced: emptyPractice(), today: emptyPractice() }
 }
 
 function retainDailyPractice(progress: PracticeDay) {
@@ -174,6 +184,7 @@ class DailyPlanDB extends Dexie {
 }
 
 const db = new DailyPlanDB()
+export { db as dailyPlanDb }
 
 function legacyPracticeBookId() {
   try {
@@ -199,16 +210,102 @@ function goalSettings(saved: StoredGoal): GoalSettings {
   return { reading: saved.reading, dictation: saved.dictation ?? saved.reading, estimateBookId: saved.estimateBookId }
 }
 
+function mergePractice(entries: PracticedWords[]): PracticedWords {
+  return {
+    reading: Array.from(new Set(entries.flatMap(({ reading }) => reading))),
+    dictation: Array.from(new Set(entries.flatMap(({ dictation }) => dictation))),
+  }
+}
+
+async function loadGlobalPet(day: string): Promise<{ pet: GlobalPet; migratedHistory?: PracticeDay[] }> {
+  const stored = await db.pet.get('cat')
+  if (stored?.progress) return { pet: { ...stored, progress: stored.progress } }
+
+  // Run the same conversion for existing browsers and restored older backups.
+  const [legacyDays, bookDays] = await Promise.all([db.days.toArray(), db.bookDays.toArray()])
+  const history = new Map(legacyDays.map((entry) => [entry.day, entry]))
+  const booksByDate = new Map<string, BookDay[]>()
+  const meals: PetMeal[] = []
+  for (const bookDay of bookDays) {
+    const entries = booksByDate.get(bookDay.day) ?? []
+    entries.push(bookDay)
+    booksByDate.set(bookDay.day, entries)
+    if (bookDay.reward) meals.push({ ...bookDay.reward, day: bookDay.day })
+  }
+
+  for (const [date, entries] of Array.from(booksByDate)) {
+    const previous = history.get(date) ?? newDay(date)
+    const fed = Math.max(
+      previous.fed,
+      entries.reduce((total, entry) => total + entry.fed, 0),
+    )
+    const pending = entries.flatMap(({ reward }) => (reward ? [reward] : []))
+    const words = mergePractice([
+      previous.dailyPractice?.words ?? previous.practiced,
+      ...entries.map(({ today, practiced }) => today ?? practiced),
+    ])
+    const round = entries.filter(({ reward }) => !reward).map(({ practiced }) => practiced)
+    history.set(date, {
+      ...previous,
+      fed,
+      completed: previous.completed || fed > 0 || pending.length > 0,
+      activeMealId: pending[pending.length - 1]?.id,
+      earnedCoins: fed + pending.length,
+      dailyPractice: { words, incomplete: false },
+      practiced: date === day ? mergePractice(round) : previous.practiced,
+    })
+  }
+
+  if (bookDays.length === 0) {
+    for (const entry of legacyDays) {
+      if (entry.reward) {
+        const meal = { id: `legacy-${entry.day}`, day: entry.day, food: entry.reward.food }
+        meals.push(meal)
+        entry.activeMealId = meal.id
+      }
+      entry.earnedCoins = entry.fed + Number(Boolean(entry.reward))
+    }
+  }
+
+  const migratedHistory = Array.from(history.values())
+  const fed = migratedHistory.reduce((total, entry) => total + entry.fed, 0)
+  const pet: GlobalPet = {
+    id: 'cat',
+    lastFood: stored?.lastFood,
+    progress: {
+      weight: Math.min(fed, slimStartWeight),
+      phase: fed >= slimStartWeight ? 'slimming' : 'growing',
+      coins: fed + meals.length,
+      slimmingCoins: 0,
+      meals: meals.sort((left, right) => left.day.localeCompare(right.day)),
+    },
+  }
+  return { pet, migratedHistory }
+}
+
+async function getGlobalPetForUpdate(day: string) {
+  const { pet, migratedHistory } = await loadGlobalPet(day)
+  if (migratedHistory) {
+    await db.days.bulkPut(migratedHistory)
+    await db.pet.put(pet)
+  }
+  return pet
+}
+
+export async function preserveGlobalPet() {
+  await db.transaction('rw', [db.pet, db.days, db.bookDays], () => getGlobalPetForUpdate(localDay()))
+}
+
 export async function readBookProgress(bookId: string) {
   return { bookId, words: await db.words.where('bookId').equals(bookId).toArray() }
 }
 
 export async function resetBookAndDailyPractice(bookId: string) {
   const day = localDay()
-  await db.transaction('rw', [db.words, db.days, db.bookDays], async () => {
+  await db.transaction('rw', [db.words, db.days, db.bookDays, db.pet], async () => {
+    await getGlobalPetForUpdate(day)
     await db.words.where('bookId').equals(bookId).delete()
     await db.bookDays.where('bookId').equals(bookId).delete()
-    await db.days.delete(day)
     await Dexie.waitFor(() => resetBookPracticeRecords(bookId, day))
   })
 }
@@ -230,61 +327,94 @@ export async function readPracticeHistory() {
   return getPracticeHistory(await db.days.toArray())
 }
 
-export async function readDailyPlan(day: string, currentBookId: string) {
-  return db.transaction('r', [db.goals, db.days, db.bookDays], async () => {
-    const [saved, history, bookHistory] = await Promise.all([
-      db.goals.get('active'),
-      db.days.toArray(),
-      db.bookDays.where('bookId').equals(currentBookId).toArray(),
-    ])
-    const progress = bookHistory.find((entry) => entry.day === day)
-    const petWeight = bookHistory.reduce((total, entry) => total + entry.fed, 0)
+function hasZeroGoals(plan?: GoalSettings) {
+  return plan?.reading === 0 && plan.dictation === 0
+}
+
+export async function readDailyPlan(day: string) {
+  return db.transaction('r', [db.goals, db.days, db.bookDays, db.pet], async () => {
+    const [saved, { pet, migratedHistory }] = await Promise.all([db.goals.get('active'), loadGlobalPet(day)])
+    const history = migratedHistory ?? (await db.days.toArray())
+    const progress = history.find((entry) => entry.day === day)
+    const today = progress?.dailyPractice?.words ?? progress?.practiced
+    const plan = saved && goalSettings(saved)
+    const reward = pet.progress.meals[0]
     return {
       day,
-      currentBookId,
-      plan: saved && goalSettings(saved),
-      reward: progress?.reward,
-      todayReadCount: progress?.today.reading.length ?? 0,
-      todayWrittenCount: progress?.today.dictation.length ?? 0,
+      plan,
+      reward,
+      canFeed: Boolean(reward) || hasZeroGoals(plan),
+      todayReadCount: today?.reading.length ?? 0,
+      todayWrittenCount: today?.dictation.length ?? 0,
       ...getPracticeHistory(history),
       gardenDays: history.filter((entry) => entry.completed).length,
-      petWeight,
-      earnedCoins: petWeight + bookHistory.filter((entry) => entry.reward).length,
+      petWeight: pet.progress.weight,
+      petPhase: pet.progress.phase,
+      coins: pet.progress.coins,
+      slimmingCoins: pet.progress.slimmingCoins,
+      rewardsToday: progress?.earnedCoins ?? 0,
       fedToday: progress?.fed ?? 0,
-      fedDays: bookHistory.filter((entry) => entry.fed > 0).length,
+      fedDays: history.filter((entry) => entry.fed > 0).length,
     }
   })
 }
 
-export async function saveDailyGoal(goal: GoalSettings, currentBookId: string) {
+export async function saveDailyGoal(goal: GoalSettings) {
   if (![goal.reading, goal.dictation].every((target) => Number.isSafeInteger(target) && target >= 0)) {
     throw new Error('每天的词数目标必须为非负整数。')
   }
   const day = localDay()
   return db.transaction('rw', [db.goals, db.days, db.bookDays, db.pet], async () => {
-    await db.goals.put({ id: 'active', ...goal })
-    const bookDay = (await db.bookDays.get([currentBookId, day])) ?? newBookDay(currentBookId, day)
-    if (await unlockMeal(bookDay, goal)) {
-      const dayProgress = (await db.days.get(day)) ?? newDay(day)
-      dayProgress.completed = true
+    const pet = await getGlobalPetForUpdate(day)
+    const saved = await db.goals.get('active')
+    await db.goals.put({ ...saved, id: 'active', ...goal })
+    const dayProgress = (await db.days.get(day)) ?? newDay(day)
+    if (unlockMeal(dayProgress, goal, pet)) {
       await db.days.put(dayProgress)
-      await db.bookDays.put(bookDay)
+      await db.pet.put(pet)
     }
   })
 }
 
-async function unlockMeal(progress: BookDay, goal: GoalSettings) {
-  if (progress.reward || progress.practiced.reading.length < goal.reading || progress.practiced.dictation.length < goal.dictation) {
+function unlockMeal(progress: PracticeDay, goal: GoalSettings, pet: GlobalPet) {
+  if (progress.activeMealId || progress.practiced.reading.length < goal.reading || progress.practiced.dictation.length < goal.dictation) {
     return false
   }
-  const pet = await db.pet.get('cat')
-  progress.reward = { id: crypto.randomUUID(), food: pickFood(pet?.lastFood) }
+  const lastMeal = pet.progress.meals[pet.progress.meals.length - 1]
+  const meal = { id: crypto.randomUUID(), day: progress.day, food: pickFood(lastMeal?.food ?? pet.lastFood) }
+  progress.activeMealId = meal.id
+  progress.completed = true
+  progress.earnedCoins = (progress.earnedCoins ?? 0) + 1
+  pet.progress.meals.push(meal)
+  pet.progress.coins += 1
+  if (pet.progress.phase === 'slimming') pet.progress.slimmingCoins += 1
   return true
 }
 
 function pickFood(lastFood?: FoodId): FoodId {
   const options = foodIds.filter((food) => food !== lastFood)
   return options[Math.floor(Math.random() * options.length)]
+}
+
+export async function prepareMeal() {
+  const day = localDay()
+  return db.transaction('rw', [db.goals, db.days, db.bookDays, db.pet], async () => {
+    const pet = await getGlobalPetForUpdate(day)
+    const { progress } = pet
+
+    if (!progress.meals.length) {
+      const saved = await db.goals.get('active')
+      const plan = saved && goalSettings(saved)
+      if (!plan || !hasZeroGoals(plan)) return undefined
+
+      const today = (await db.days.get(day)) ?? newDay(day)
+      if (!unlockMeal(today, plan, pet)) return undefined
+      await db.days.put(today)
+      await db.pet.put(pet)
+    }
+
+    return { reward: progress.meals[0], weight: progress.weight, phase: progress.phase }
+  })
 }
 
 export async function recordDailyWord(name: string, bookId: string, mode?: PracticeMode, correct = true) {
@@ -313,36 +443,59 @@ export async function recordDailyWord(name: string, bookId: string, mode?: Pract
     }
     if (!mode) return
 
-    const bookDay = (await db.bookDays.get([bookId, day])) ?? newBookDay(bookId, day)
-    const newForBookToday = !bookDay.today[mode].includes(key)
-    if (newForBookToday) bookDay.today[mode].push(key)
-    const newForRound = plan && !bookDay.reward && !bookDay.practiced[mode].includes(key)
-    let unlocked = false
-    if (newForRound) {
-      bookDay.practiced[mode].push(key)
-      unlocked = await unlockMeal(bookDay, goalSettings(plan))
-    }
-    if (newForBookToday || newForRound) await db.bookDays.put(bookDay)
-
+    const pet = await getGlobalPetForUpdate(day)
     const dayProgress = (await db.days.get(day)) ?? newDay(day)
     const today = retainDailyPractice(dayProgress).words[mode]
     const newForDay = !today.includes(key)
+    const newForRound = !dayProgress.activeMealId && !dayProgress.practiced[mode].includes(key)
     if (newForDay) today.push(key)
-    if (unlocked) dayProgress.completed = true
-    if (newForDay || unlocked) await db.days.put(dayProgress)
+    if (newForRound) dayProgress.practiced[mode].push(key)
+    const unlocked = newForRound && plan && unlockMeal(dayProgress, goalSettings(plan), pet)
+    if (unlocked) await db.pet.put(pet)
+    if (newForDay || newForRound) await db.days.put(dayProgress)
   })
 }
 
-export async function claimMeal(bookId: string, day: string, rewardId: string) {
-  return db.transaction('rw', db.bookDays, db.pet, async () => {
-    const bookDay = await db.bookDays.get([bookId, day])
-    if (!bookDay?.reward || bookDay.reward.id !== rewardId) return undefined
-    await db.pet.put({ id: 'cat', lastFood: bookDay.reward.food })
-    bookDay.fed += 1
-    bookDay.practiced = emptyPractice()
-    delete bookDay.reward
-    await db.bookDays.put(bookDay)
-    const history = await db.bookDays.where('bookId').equals(bookId).toArray()
-    return history.reduce((total, entry) => total + entry.fed, 0)
+export async function claimMeal(rewardId: string) {
+  const day = localDay()
+  return db.transaction('rw', [db.pet, db.days, db.bookDays], async () => {
+    const pet = await getGlobalPetForUpdate(day)
+    const { progress } = pet
+    const meal = progress.meals[0]
+    if (!meal || meal.id !== rewardId) return undefined
+
+    const today = (await db.days.get(day)) ?? newDay(day)
+    retainDailyPractice(today)
+    today.fed += 1
+    if (today.activeMealId === rewardId) {
+      today.practiced = emptyPractice()
+      delete today.activeMealId
+    }
+
+    pet.lastFood = meal.food
+    progress.meals.shift()
+    if (progress.phase === 'growing') {
+      progress.weight = Math.min(slimStartWeight, progress.weight + 1)
+      if (progress.weight === slimStartWeight) progress.phase = 'slimming'
+    }
+    await db.days.put(today)
+    await db.pet.put(pet)
+    return { weight: progress.weight, phase: progress.phase }
+  })
+}
+
+export async function spendSlimmingCoin() {
+  const day = localDay()
+  return db.transaction('rw', [db.pet, db.days, db.bookDays], async () => {
+    const pet = await getGlobalPetForUpdate(day)
+    const { progress } = pet
+    if (progress.phase !== 'slimming' || progress.slimmingCoins < 1) return undefined
+
+    progress.slimmingCoins -= 1
+    progress.coins -= 1
+    progress.weight = Math.max(slimTargetWeight, progress.weight - weightLossPerCoin)
+    if (progress.weight === slimTargetWeight) progress.phase = 'growing'
+    await db.pet.put(pet)
+    return { weight: progress.weight, phase: progress.phase }
   })
 }

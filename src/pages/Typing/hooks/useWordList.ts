@@ -1,6 +1,6 @@
 import { CHAPTER_LENGTH } from '@/constants'
 import { currentChapterAtom, currentDictInfoAtom, reviewModeInfoAtom } from '@/store'
-import type { Word, WordWithIndex } from '@/typings/index'
+import type { PracticeWord, WordWithIndex } from '@/typings/index'
 import { getChapterLocation } from '@/utils/dictionaryChapters'
 import { wordListFetcher } from '@/utils/wordListFetcher'
 import { useAtom, useAtomValue } from 'jotai'
@@ -22,12 +22,12 @@ export function useWordList(): UseWordListResult {
   const { isReviewMode, reviewRecord } = useAtomValue(reviewModeInfoAtom)
 
   // Reset current chapter to 0, when currentChapter is greater than chapterCount.
-  if (currentChapter >= currentDictInfo.chapterCount) {
+  if (!isReviewMode && currentChapter >= currentDictInfo.chapterCount) {
     setCurrentChapter(0)
   }
 
   const isFirstChapter = !isReviewMode && currentDictInfo.id === 'cet4' && currentChapter === 0
-  const { data: wordList, error, isLoading, mutate } = useSWR(currentDictInfo.url, wordListFetcher)
+  const { data: wordList, error, isLoading, mutate } = useSWR(isReviewMode ? null : currentDictInfo.url, wordListFetcher)
   const location = currentDictInfo.wordSets && getChapterLocation(currentDictInfo, currentChapter)
   const start = location ? location.start : currentChapter * CHAPTER_LENGTH
   const end = location ? location.end : start + CHAPTER_LENGTH
@@ -38,7 +38,7 @@ export function useWordList(): UseWordListResult {
   }, [missingAppendedWords, mutate])
 
   const words: WordWithIndex[] = useMemo(() => {
-    let newWords: Word[]
+    let newWords: PracticeWord[]
     if (isFirstChapter) {
       newWords = firstChapter
     } else if (isReviewMode) {
