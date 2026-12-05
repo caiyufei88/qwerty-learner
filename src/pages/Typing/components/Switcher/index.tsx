@@ -3,16 +3,20 @@ import HandPositionIllustration from '../HandPositionIllustration'
 import LoopWordSwitcher from '../LoopWordSwitcher'
 import WordDictationSwitcher from '../WordDictationSwitcher'
 import Tooltip from '@/components/Tooltip'
+import { isReferenceWordAboveInputAtom } from '@/store'
 import { CTRL } from '@/utils'
+import { useAtom } from 'jotai'
 import { useContext, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import IconKeyboard from '~icons/ic/round-keyboard'
+import IconArrowsSort from '~icons/tabler/arrows-sort'
 import IconLanguage from '~icons/tabler/language'
 import IconLanguageOff from '~icons/tabler/language-off'
 
 export default function Switcher() {
   const { state, dispatch } = useContext(TypingContext) ?? {}
   const [isHandPositionOpen, setIsHandPositionOpen] = useState(false)
+  const [isReferenceWordAboveInput, setIsReferenceWordAboveInput] = useAtom(isReferenceWordAboveInputAtom)
 
   const openHandPosition = () => {
     dispatch?.({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
@@ -42,6 +46,26 @@ export default function Switcher() {
 
       <Tooltip className="h-7 w-7" content={`开关默写模式（${CTRL} + V）`}>
         <WordDictationSwitcher />
+      </Tooltip>
+      <Tooltip className="h-7 w-7" content={isReferenceWordAboveInput ? '参照词在上，点击换位' : '输入在上，点击换位'}>
+        <button
+          type="button"
+          role="switch"
+          aria-label="参照单词在上方"
+          aria-checked={isReferenceWordAboveInput}
+          className={`grid h-7 w-7 place-items-center rounded text-lg hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 dark:hover:bg-indigo-950 ${
+            isReferenceWordAboveInput ? 'text-indigo-500' : 'text-gray-500 dark:text-gray-400'
+          }`}
+          onClick={(event) => {
+            setIsReferenceWordAboveInput((current) => !current)
+            if (event.detail > 0) event.currentTarget.blur()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Tab' || event.key === 'Enter') event.stopPropagation()
+          }}
+        >
+          <IconArrowsSort aria-hidden="true" />
+        </button>
       </Tooltip>
       <Tooltip className="h-7 w-7" content={`开关释义显示（${CTRL} + Shift + V）`}>
         <button

@@ -28,6 +28,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation, useMatch } from 'react-router-dom'
 import { useImmerReducer } from 'use-immer'
 
+const PRACTICE_IDLE_TIMEOUT_MS = 5 * 60 * 1000
+
 const App: React.FC = () => {
   const [state, dispatch] = useImmerReducer(typingReducer, structuredClone(initialState))
   const [isLoading, setIsLoading] = useState<boolean>(true)
@@ -40,6 +42,7 @@ const App: React.FC = () => {
   const pendingCollectionStart = useRef(location.state?.startCollectionReview === true)
   const rewardKey = dashboard?.reward?.id
   const announcedReward = useRef<string>()
+  const idleTimer = useRef<number>()
 
   const [currentDictId, setCurrentDictId] = useAtom(currentDictIdAtom)
   const dictionaryMap = useAtomValue(dictionaryMapAtom)
@@ -51,6 +54,20 @@ const App: React.FC = () => {
 
   const reviewModeInfo = useAtomValue(reviewModeInfoAtom)
   const isReviewMode = useAtomValue(isReviewModeAtom)
+
+  const resetIdleTimer = useCallback(() => {
+    window.clearTimeout(idleTimer.current)
+    idleTimer.current = window.setTimeout(() => {
+      dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
+    }, PRACTICE_IDLE_TIMEOUT_MS)
+  }, [dispatch])
+
+  useEffect(() => {
+    if (!isPracticePage || isLoading || !state.isTyping || state.isFinished) return
+
+    resetIdleTimer()
+    return () => window.clearTimeout(idleTimer.current)
+  }, [isPracticePage, isLoading, state.isTyping, state.isFinished, state.chapterData.attemptId, resetIdleTimer])
 
   useEffect(() => {
     if (!isPracticePage) dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
@@ -214,7 +231,7 @@ const App: React.FC = () => {
                           ></div>
                         </div>
                       ) : (
-                        !state.isFinished && <WordPanel isPracticeFocused={isPracticeFocused} />
+                        !state.isFinished && <WordPanel isPracticeFocused={isPracticeFocused} onPracticeInput={resetIdleTimer} />
                       )}
                     </div>
                     {!isLoading && !state.isFinished && (

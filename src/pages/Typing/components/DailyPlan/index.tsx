@@ -239,9 +239,25 @@ export default function WordPlanPage() {
             )}
           </form>
           <section className={`${styles.form} ${styles.estimateSection}`} aria-labelledby="book-estimate-title">
-            <h2 id="book-estimate-title" className={styles.sectionTitle}>
-              词书进度估算
-            </h2>
+            <header className={styles.estimateHeader}>
+              <h2 id="book-estimate-title" className={styles.sectionTitle}>
+                词书进度估算
+              </h2>
+              {book && (
+                <button
+                  type="button"
+                  className={`${styles.secondary} ${styles.clearReading}`}
+                  aria-haspopup="dialog"
+                  disabled={clearing}
+                  onClick={() => {
+                    setMessage('')
+                    setBookToClear(book)
+                  }}
+                >
+                  清空本词书的背诵记录
+                </button>
+              )}
+            </header>
             <label className={styles.planField}>
               词书
               <select title={book?.name} value={book?.id ?? ''} onChange={(event) => setEstimateBookId(event.target.value)}>
@@ -281,22 +297,6 @@ export default function WordPlanPage() {
                 value={fields.dictation}
               />
             </div>
-            {book && (
-              <div className={styles.formActions}>
-                <button
-                  type="button"
-                  className={`${styles.secondary} ${styles.clearReading}`}
-                  aria-haspopup="dialog"
-                  disabled={clearing}
-                  onClick={() => {
-                    setMessage('')
-                    setBookToClear(book)
-                  }}
-                >
-                  清空本词书的背诵记录
-                </button>
-              </div>
-            )}
           </section>
         </>
       ) : (

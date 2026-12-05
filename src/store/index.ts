@@ -1,6 +1,12 @@
 import atomForConfig from './atomForConfig'
 import { reviewInfoAtom } from './reviewInfoAtom'
-import { DISMISS_START_CARD_DATE_KEY, MAX_TRANSLATION_FONT_SIZE, defaultFontSizeConfig } from '@/constants'
+import {
+  DISMISS_START_CARD_DATE_KEY,
+  MAX_TRANSLATION_FONT_SIZE,
+  MIN_TRANSLATION_FONT_SIZE,
+  TRANSLATION_FONT_SIZE_STEP,
+  defaultFontSizeConfig,
+} from '@/constants'
 import { dictionaries, idDictionaryMap } from '@/resources/dictionary'
 import { correctSoundResources, keySoundResources, wrongSoundResources } from '@/resources/soundResource'
 import type { Dictionary, InfoPanelState, LoopWordTimesOption, PhoneticType, PronunciationType, WordDictationType } from '@/typings'
@@ -57,10 +63,11 @@ export const pronunciationConfigAtom = atomForConfig('pronunciation', {
 
 export const fontSizeConfigAtom = atomForConfig('fontsize', defaultFontSizeConfig, (config) => {
   if (config.translationFontVersion === defaultFontSizeConfig.translationFontVersion) return config
+  const reduction = config.translationFontVersion === 1 ? 2 * TRANSLATION_FONT_SIZE_STEP : 0
   return {
     ...config,
     translateFont: Number.isFinite(config.translateFont)
-      ? Math.min(config.translateFont + 8, MAX_TRANSLATION_FONT_SIZE)
+      ? Math.max(MIN_TRANSLATION_FONT_SIZE, Math.min(config.translateFont - reduction, MAX_TRANSLATION_FONT_SIZE))
       : defaultFontSizeConfig.translateFont,
     translationFontVersion: defaultFontSizeConfig.translationFontVersion,
   }
@@ -75,6 +82,8 @@ export const randomConfigAtom = atomForConfig('randomConfig', {
 })
 
 export const isShowPrevAndNextWordAtom = atomWithStorage('isShowPrevAndNextWord', true)
+
+export const isReferenceWordAboveInputAtom = atomWithStorage('isReferenceWordAboveInput', false)
 
 export const isIgnoreCaseAtom = atomWithStorage('isIgnoreCase', true)
 

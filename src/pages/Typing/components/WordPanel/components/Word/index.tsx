@@ -19,6 +19,7 @@ import {
   currentDictInfoAtom,
   fontSizeConfigAtom,
   isIgnoreCaseAtom,
+  isReferenceWordAboveInputAtom,
   isShowAnswerOnHoverAtom,
   isTextSelectableAtom,
   pronunciationIsOpenAtom,
@@ -38,11 +39,13 @@ const vowelLetters = ['A', 'E', 'I', 'O', 'U']
 export default function WordComponent({
   word,
   onFinish,
+  onPracticeInput,
   isPracticeFocused,
   pronunciationFollowUp,
 }: {
   word: PracticeWord
   onFinish: (skipRepeats?: boolean) => void
+  onPracticeInput: () => void
   isPracticeFocused: boolean
   pronunciationFollowUp?: PronunciationFollowUp
 }) {
@@ -52,6 +55,7 @@ export default function WordComponent({
 
   const wordDictationConfig = useAtomValue(wordDictationConfigAtom)
   const { foreignFont } = useAtomValue(fontSizeConfigAtom)
+  const isReferenceWordAboveInput = useAtomValue(isReferenceWordAboveInputAtom)
   const isTextSelectable = useAtomValue(isTextSelectableAtom)
   const isIgnoreCase = useAtomValue(isIgnoreCaseAtom)
   const typingDelayMs = useAtomValue(typingDelayMsAtom)
@@ -167,6 +171,7 @@ export default function WordComponent({
 
           if (wordState.hasWrong || wordState.isFinished) return
 
+          onPracticeInput()
           setWordState((state) => {
             state.inputWord += updateAction.value === ' ' ? EXPLICIT_SPACE : updateAction.value
           })
@@ -176,7 +181,7 @@ export default function WordComponent({
           console.warn('unknown update type', updateAction)
       }
     },
-    [wordState.hasWrong, wordState.isFinished, setWordState],
+    [wordState.hasWrong, wordState.isFinished, onPracticeInput, setWordState],
   )
 
   const handleUpdateInput = useCallback(
@@ -466,7 +471,7 @@ export default function WordComponent({
           aria-label="单词输入"
           className={`col-start-2 min-w-0 break-all font-mono leading-tight tracking-[0.18em] ${
             wordState.hasWrong ? 'text-red-600 dark:text-red-400' : 'text-gray-900 dark:text-gray-100'
-          }`}
+          } ${isReferenceWordAboveInput ? 'order-last' : ''}`}
           style={{ fontSize: fittedFontSize ? `calc(${fittedFontSize} * 0.9)` : foreignFont * 0.9 }}
         >
           <span className="whitespace-pre-wrap">{wordState.inputWord.replaceAll(EXPLICIT_SPACE, ' ')}</span>
@@ -483,14 +488,14 @@ export default function WordComponent({
           <div className="h-full rounded-full bg-[#597ac2] dark:bg-blue-400" style={{ width: `${inputProgress}%` }} />
         </div>
         {['romaji', 'hapin'].includes(currentLanguage) && word.notation && (
-          <div className="col-span-full justify-self-center">
+          <div className={`col-span-full justify-self-center ${isReferenceWordAboveInput ? 'order-first' : ''}`}>
             <Notation notation={word.notation} />
           </div>
         )}
         <div
           className={`tooltip-info relative col-start-2 flex min-w-0 items-center gap-2 bg-transparent p-0 leading-normal shadow-none dark:bg-transparent sm:gap-6 ${
             wordDictationConfig.isOpen ? 'tooltip' : ''
-          }`}
+          } ${isReferenceWordAboveInput ? 'order-first' : ''}`}
           data-tip="按 Tab 快捷键显示完整单词"
         >
           <div

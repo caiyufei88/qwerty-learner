@@ -157,14 +157,14 @@ for (const mode of ['背诵', '默写']) {
 test('shows practice stats and saves chapter mistakes to the error book on request', async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('fontsize') === null) {
-      localStorage.setItem('fontsize', JSON.stringify({ foreignFont: 48, translateFont: 26 }))
+      localStorage.setItem('fontsize', JSON.stringify({ foreignFont: 48, translateFont: 34, translationFontVersion: 1 }))
     }
   })
   await page.goto('/')
   await expect(page.getByText('按任意键开始')).toBeVisible()
   await expect(page.getByLabel('关闭提示')).toHaveCount(0)
   await expect.poll(() => readWord(page)).toBe(FIRST_WORD)
-  await expect(page.getByText('取消， 撤销； 删去')).toHaveCSS('font-size', '34px')
+  await expect(page.getByText('取消， 撤销； 删去')).toHaveCSS('font-size', '26px')
   await expect(page.getByRole('group', { name: '练习统计' }).getByText('今日用时')).toBeVisible()
 
   await page.evaluate(async () => {
@@ -208,7 +208,7 @@ test('shows practice stats and saves chapter mistakes to the error book on reque
   await page.reload()
   const stats = page.getByRole('group', { name: '练习统计' })
   await expect(stats.getByText('01:20')).toBeVisible()
-  await expect(page.getByText('取消， 撤销； 删去')).toHaveCSS('font-size', '34px')
+  await expect(page.getByText('取消， 撤销； 删去')).toHaveCSS('font-size', '26px')
 
   // The first word is loaded on the idle screen and must stay quiet.
   await page.waitForTimeout(800)
@@ -503,6 +503,68 @@ test('advances on Enter and fits long English phrases while preserving the autom
   expect(await readWord(page)).toBe(phrase)
   await page.clock.runFor(delay)
   await expect.poll(() => readWord(page)).toBe('dog')
+})
+
+test('swaps the input and reference word from the practice toolbar and remembers the order', async ({ page }) => {
+  await page.goto('/')
+  const swap = page.getByRole('navigation', { name: '练习工具栏' }).getByRole('switch', { name: '参照单词在上方' })
+  const input = page.getByRole('group', { name: '单词输入' })
+  const reference = page.locator('[data-practice-word]')
+  const top = (row: typeof input) => row.evaluate((element) => element.getBoundingClientRect().top)
+
+  await expect(reference).toBeVisible()
+  await expect(swap).toHaveAttribute('aria-checked', 'false')
+  expect(await top(input)).toBeLessThan(await top(reference))
+
+  // Keyboard use of the switch while paused must not start practice.
+  await swap.press('Enter')
+  await expect(swap).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByText('按任意键开始', { exact: true })).toBeVisible()
+  expect(await top(reference)).toBeLessThan(await top(input))
+
+  await page.getByRole('button', { name: '开始', exact: true }).click()
+  await page.keyboard.press(FIRST_WORD[0])
+  await expect(input).toHaveText(FIRST_WORD[0])
+  await swap.click()
+  await expect(swap).toHaveAttribute('aria-checked', 'false')
+  expect(await top(input)).toBeLessThan(await top(reference))
+  await expect(input).toHaveText(FIRST_WORD[0])
+  await page.keyboard.press(FIRST_WORD[1])
+  await expect(input).toHaveText(FIRST_WORD.slice(0, 2))
+
+  await swap.click()
+  await page.reload()
+  await expect(swap).toHaveAttribute('aria-checked', 'true')
+  await expect(reference).toBeVisible()
+  expect(await top(reference)).toBeLessThan(await top(input))
+})
+
+test('pauses after five minutes without practice input and preserves the partial word on resume', async ({ page }) => {
+  const time = new Date()
+  const idleLimit = 5 * 60 * 1000
+  await page.clock.install({ time })
+  await page.clock.pauseAt(new Date(time.getTime() + 1000))
+  await page.goto('/')
+  await expect.poll(() => readWord(page)).toBe(FIRST_WORD)
+  await page.keyboard.press('Enter')
+
+  const overlay = page.getByText(/按任意键(?:开始|继续)/)
+  const input = page.getByRole('group', { name: '单词输入' })
+  await expect(overlay).toBeHidden()
+  await page.clock.fastForward(idleLimit - 1000)
+  await expect(overlay).toBeHidden()
+  await page.keyboard.press(FIRST_WORD[0])
+  await expect(input).toHaveText(FIRST_WORD[0])
+
+  await page.clock.fastForward(idleLimit - 1000)
+  await expect(overlay).toBeHidden()
+  await page.clock.fastForward(1000)
+  await expect(page.getByText('按任意键继续', { exact: true })).toBeVisible()
+
+  await page.keyboard.press('Enter')
+  await expect(overlay).toBeHidden()
+  await page.keyboard.press(FIRST_WORD[1])
+  await expect(input).toHaveText(FIRST_WORD.slice(0, 2))
 })
 
 test('suspends timing in the background and resumes practice on focus without an overlay', async ({ page }) => {

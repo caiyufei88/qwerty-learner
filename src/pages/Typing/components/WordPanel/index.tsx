@@ -22,7 +22,7 @@ import { useAtomValue, useSetAtom } from 'jotai'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 
-export default function WordPanel({ isPracticeFocused }: { isPracticeFocused: boolean }) {
+export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPracticeFocused: boolean; onPracticeInput: () => void }) {
   // eslint-disable-next-line  @typescript-eslint/no-non-null-assertion
   const { state, dispatch } = useContext(TypingContext)!
   const phoneticConfig = useAtomValue(phoneticConfigAtom)
@@ -200,6 +200,7 @@ export default function WordPanel({ isPracticeFocused }: { isPracticeFocused: bo
               <WordComponent
                 word={currentWord}
                 onFinish={onFinish}
+                onPracticeInput={onPracticeInput}
                 isPracticeFocused={isPracticeFocused}
                 pronunciationFollowUp={canReadMeaning ? meaningPronunciation : undefined}
                 key={currentAttempt}

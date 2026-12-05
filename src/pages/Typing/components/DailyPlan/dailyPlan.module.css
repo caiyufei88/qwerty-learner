@@ -29,14 +29,18 @@
   white-space: nowrap;
 }
 .header,
+.estimateHeader,
 .formActions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem;
 }
-.header {
+.header,
+.estimateHeader {
   flex-wrap: wrap;
+}
+.header {
   margin-bottom: 0.9rem;
 }
 .headerActions {
@@ -161,6 +165,7 @@
   font-weight: 680;
 }
 .secondary.clearReading {
+  margin-inline-start: auto;
   color: #9c3b2c;
   border-color: #e2c4bb;
 }
