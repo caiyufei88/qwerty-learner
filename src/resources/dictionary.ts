@@ -4303,6 +4303,17 @@ const indonesianDicts: DictionaryResource[] = [
  * Why arrays? Because it keeps the order across browsers.
  */
 export const dictionaryResources: DictionaryResource[] = [
+  {
+    id: 'brooke-reading-vocab',
+    name: 'Brooke 阅读理解词库',
+    description: '阅读理解高频词汇',
+    category: '我的词书',
+    tags: ['我的词书'],
+    url: '/dicts/BrookeReadingVocab.json',
+    length: 39,
+    language: 'en',
+    languageCategory: 'en',
+  },
   ...chinaExam,
   ...internationalExam,
   ...childrenEnglish,
