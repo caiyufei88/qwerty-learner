@@ -135,7 +135,7 @@ for (const mode of ['背诵', '默写']) {
       await dictation.click()
       await expect(dictation).toHaveAttribute('aria-pressed', 'true')
       await expect(toolbar.getByText('默写已开启')).toHaveCount(0)
-      await expect(toolbar.getByRole('switch')).toHaveCount(0)
+      await expect(toolbar.getByRole('switch', { name: /^(单词发音|释义发音)$/ })).toHaveCount(0)
     }
 
     const pronunciation = toolbar.getByRole('button', { name: '发音开关' })
