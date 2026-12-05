@@ -40,7 +40,8 @@ jobs:
         run: yarn build
       - name: Publish WorkBuddy connection settings
         if: ${{ env.VITE_WORKBUDDY_RELAY_URL != '' }}
-        run: node -e 'require("node:fs").writeFileSync("build/workbuddy-config.json", JSON.stringify({relay: process.env.VITE_WORKBUDDY_RELAY_URL.trim()}))'
+        run: |
+          node -e 'require("node:fs").writeFileSync("build/workbuddy-config.json", JSON.stringify({relay: process.env.VITE_WORKBUDDY_RELAY_URL.trim()}))'
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload site

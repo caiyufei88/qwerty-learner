@@ -4,7 +4,7 @@ test('creates a local account, keeps the session, and logs back in', async ({ pa
   await page.route('**/dict.youdao.com/**', (route) => route.abort())
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登录并开始' })).toBeVisible()
   await expect(page.getByRole('img', { name: '花园里的小猫' })).toBeVisible()
   await expect(page.getByRole('tab')).toHaveCount(0)
   await expect(page.getByRole('link', { name: '创建账户', exact: true })).toBeVisible()
@@ -28,7 +28,7 @@ test('creates a local account, keeps the session, and logs back in', async ({ pa
   expect(JSON.stringify(accounts[0])).not.toContain('"password"')
 
   await page.getByRole('button', { name: '退出登录', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登录并开始' })).toBeVisible()
   await page.getByLabel('用户名').fill('小明')
   await page.getByLabel('密码', { exact: true }).fill('wrong-password')
   await page.getByRole('button', { name: '登录并开始' }).click()
