@@ -1,13 +1,45 @@
-import { myBooksCategory } from '@/resources/dictionary'
+import brookeReadingWords from '@/resources/defaultWordBooks/BrookeReadingVocab.json'
+import reWords from '@/resources/defaultWordBooks/RE.json'
 import type { Dictionary, Word } from '@/typings'
 import { calcChapterCount } from '@/utils'
 import Dexie from 'dexie'
-import type { Table } from 'dexie'
+import type { Table, Transaction } from 'dexie'
 
 const localBookPrefix = 'local-wordbook:'
+const myBooksCategory = '我的词库'
 export const maxLocalWordBookNameLength = 80
+export const defaultWordBooksVersion = 2
 
 type WordSetDraft = { name: string; words: Word[]; inboxId?: string }
+
+const defaultBooks = [
+  { id: 'brooke-reading-vocab', name: 'Brooke 阅读理解词库', description: '阅读理解高频词汇', words: brookeReadingWords },
+  { id: 're-vocab', name: 'RE', description: 'RE 阅读词汇', words: reWords },
+]
+
+export async function installDefaultWordBooks(transaction: Transaction) {
+  const books = transaction.table<Dictionary & { createdAt: number }, string>('books')
+  const wordLists = transaction.table<{ id: string; words: Word[] }, string>('wordLists')
+  const existing = await books.bulkGet(defaultBooks.map(({ id }) => id))
+  const missing = defaultBooks.filter((_, index) => !existing[index])
+
+  await books.bulkAdd(
+    missing.map(({ id, name, description, words }) => ({
+      id,
+      name,
+      description,
+      category: myBooksCategory,
+      tags: [myBooksCategory],
+      url: localBookPrefix + id,
+      length: words.length,
+      chapterCount: calcChapterCount(words.length),
+      language: 'en',
+      languageCategory: 'en',
+      createdAt: 0,
+    })),
+  )
+  await wordLists.bulkAdd(missing.map(({ id, words }) => ({ id, words })))
+}
 
 class WordBookDB extends Dexie {
   books!: Table<Dictionary & { createdAt: number }, string>
@@ -16,6 +48,9 @@ class WordBookDB extends Dexie {
   constructor() {
     super('LocalWordBooks')
     this.version(1).stores({ books: 'id,createdAt', wordLists: 'id' })
+    // Seed once per database so deleting a default book persists across reloads.
+    this.version(defaultWordBooksVersion).stores({}).upgrade(installDefaultWordBooks)
+    this.on('populate', installDefaultWordBooks)
   }
 }
 

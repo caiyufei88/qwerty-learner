@@ -149,6 +149,23 @@ test('restores the original backup format without replacing the daily plan or cu
     })
 })
 
+test('installs the default books when restoring a backup from before they were editable', async ({ page }) => {
+  const backup = await exportBackup(page)
+  backup.databases.LocalWordBooks.data.databaseVersion = 1
+
+  await importBackup(page, backup)
+  await expect(page.getByText('备份已恢复。')).toBeVisible()
+  const records = await useFixture(page, 'read')
+  const books = records.LocalWordBooks.books
+  expect(books).toEqual(
+    expect.arrayContaining([
+      fixture.LocalWordBooks.books[0],
+      expect.objectContaining({ id: 'brooke-reading-vocab', length: 39 }),
+      expect.objectContaining({ id: 're-vocab', length: 80 }),
+    ]),
+  )
+})
+
 test('leaves all existing data intact when the last database contains an invalid row', async ({ page }) => {
   const backup = await exportBackup(page)
   backup.databases.RecordDB.data.data.find(({ tableName }: { tableName: string }) => tableName === 'wordRecords').rows[0].word = 'spell'

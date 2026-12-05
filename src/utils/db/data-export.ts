@@ -1,7 +1,7 @@
 import { db } from '.'
 import { getCurrentDate, recordDataAction } from '..'
 import { dailyPlanDb } from '@/pages/Typing/components/DailyPlan/progress'
-import { localWordBooksDb } from '@/utils/localWordBooks'
+import { defaultWordBooksVersion, installDefaultWordBooks, localWordBooksDb } from '@/utils/localWordBooks'
 import Dexie from 'dexie'
 
 const backupFormat = 'qwerty-learner-backup'
@@ -71,13 +71,14 @@ function validateDatabaseDump(database: Dexie, dump: unknown, legacy = false) {
     }
     backedUpTables.delete(table.tableName)
   }
+  return databaseVersion
 }
 
 function getRestoreSources(backup: unknown) {
   if (!isObject(backup)) throw new Error(invalidBackup)
   if (backup.formatName === 'dexie') {
-    validateDatabaseDump(db, backup, true)
-    return [{ database: db, blob: new Blob([JSON.stringify(backup)]) }]
+    const version = validateDatabaseDump(db, backup, true)
+    return [{ database: db, version, blob: new Blob([JSON.stringify(backup)]) }]
   }
   if (backup.formatName !== backupFormat) throw new Error(invalidBackup)
   if (backup.formatVersion !== backupVersion) throw new Error(unsupportedBackup)
@@ -86,8 +87,8 @@ function getRestoreSources(backup: unknown) {
   if (!isObject(contents)) throw new Error(invalidBackup)
   return databases.map((database) => {
     const dump = contents[database.name]
-    validateDatabaseDump(database, dump)
-    return { database, blob: new Blob([JSON.stringify(dump)]) }
+    const version = validateDatabaseDump(database, dump)
+    return { database, version, blob: new Blob([JSON.stringify(dump)]) }
   })
 }
 
@@ -151,7 +152,7 @@ export function importDatabase(file: File, setProgress: SetProgress) {
     const sources = getRestoreSources(backup)
     const prepared = []
     try {
-      for (const { database, blob } of sources) {
+      for (const { database, version, blob } of sources) {
         // Decode legacy Dexie values and check keys away from the live data.
         const staging = new Dexie(`QwertyLearnerRestore-${crypto.randomUUID()}`)
         staging
@@ -163,6 +164,9 @@ export function importDatabase(file: File, setProgress: SetProgress) {
           )
         try {
           await importInto(staging, blob, { acceptNameDiff: true, acceptVersionDiff: true })
+          if (database === localWordBooksDb && version < defaultWordBooksVersion) {
+            await staging.transaction('rw', staging.tables, (transaction) => installDefaultWordBooks(transaction))
+          }
           prepared.push({ database, contents: await readTables(staging) })
         } finally {
           await staging.delete()

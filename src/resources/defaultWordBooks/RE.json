@@ -1,641 +1,481 @@
 [
   {
     "name": "giant",
-    "trans": [
-      "【adj.】巨大的"
-    ],
+    "trans": ["【adj.】巨大的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "fairly",
-    "trans": [
-      "【adv.】相当"
-    ],
+    "trans": ["【adv.】相当"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "opposite",
-    "trans": [
-      "【n.】相反的事物"
-    ],
+    "trans": ["【n.】相反的事物"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "in reality",
-    "trans": [
-      "【phr.】事实上"
-    ],
+    "trans": ["【phr.】事实上"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "probably",
-    "trans": [
-      "【adv.】很可能"
-    ],
+    "trans": ["【adv.】很可能"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "hunter",
-    "trans": [
-      "【n.】猎人"
-    ],
+    "trans": ["【n.】猎人"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "heavy",
-    "trans": [
-      "【adj.】重的"
-    ],
+    "trans": ["【adj.】重的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "completely",
-    "trans": [
-      "【adv.】完全地"
-    ],
+    "trans": ["【adv.】完全地"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "climate",
-    "trans": [
-      "【n.】气候"
-    ],
+    "trans": ["【n.】气候"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "relative",
-    "trans": [
-      "【n.】亲戚"
-    ],
+    "trans": ["【n.】亲戚"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "dinosaur",
-    "trans": [
-      "【n.】恐龙"
-    ],
+    "trans": ["【n.】恐龙"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "reptile",
-    "trans": [
-      "【n.】爬行动物"
-    ],
+    "trans": ["【n.】爬行动物"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "cold-blooded",
-    "trans": [
-      "【adj.】冷血的"
-    ],
+    "trans": ["【adj.】冷血的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "powerful",
-    "trans": [
-      "【adj.】强大的"
-    ],
+    "trans": ["【adj.】强大的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "scavenger",
-    "trans": [
-      "【n.】食腐动物"
-    ],
+    "trans": ["【n.】食腐动物"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "disappear",
-    "trans": [
-      "【v.】消失"
-    ],
+    "trans": ["【v.】消失"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "die out",
-    "trans": [
-      "【v.】灭绝"
-    ],
+    "trans": ["【v.】灭绝"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "global",
-    "trans": [
-      "【adj.】全球的"
-    ],
+    "trans": ["【adj.】全球的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "temperature",
-    "trans": [
-      "【n.】温度"
-    ],
+    "trans": ["【n.】温度"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "descendant",
-    "trans": [
-      "【n.】后代"
-    ],
+    "trans": ["【n.】后代"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "length",
-    "trans": [
-      "【n.】长度"
-    ],
+    "trans": ["【n.】长度"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "terrible",
-    "trans": [
-      "【adj.】可怕的，非常讨厌的"
-    ],
+    "trans": ["【adj.】可怕的，非常讨厌的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "opinion",
-    "trans": [
-      "【n.】观点"
-    ],
+    "trans": ["【n.】观点"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "examine",
-    "trans": [
-      "【v.】检查"
-    ],
+    "trans": ["【v.】检查"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "estimate",
-    "trans": [
-      "【v.】估计"
-    ],
+    "trans": ["【v.】估计"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "dig up",
-    "trans": [
-      "【v.】挖出"
-    ],
+    "trans": ["【v.】挖出"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "similar",
-    "trans": [
-      "【adj.】相似的"
-    ],
+    "trans": ["【adj.】相似的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "perhaps",
-    "trans": [
-      "【adv.】或许"
-    ],
+    "trans": ["【adv.】或许"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "mystery",
-    "trans": [
-      "【n.】神秘事物"
-    ],
+    "trans": ["【n.】神秘事物"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "solve",
-    "trans": [
-      "【v.】解开"
-    ],
+    "trans": ["【v.】解开"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "paleontologist",
-    "trans": [
-      "【n.】古生物学家"
-    ],
+    "trans": ["【n.】古生物学家"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "claw",
-    "trans": [
-      "【n.】爪子"
-    ],
+    "trans": ["【n.】爪子"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "over",
-    "trans": [
-      "【prep.】超过"
-    ],
+    "trans": ["【prep.】超过"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "fossil",
-    "trans": [
-      "【n.】化石"
-    ],
+    "trans": ["【n.】化石"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "type",
-    "trans": [
-      "【n.】类型"
-    ],
+    "trans": ["【n.】类型"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "ostrich",
-    "trans": [
-      "【n.】鸵鸟"
-    ],
+    "trans": ["【n.】鸵鸟"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "surprisingly",
-    "trans": [
-      "【adv.】惊人地"
-    ],
+    "trans": ["【adv.】惊人地"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "hump",
-    "trans": [
-      "【n.】峰，隆起"
-    ],
+    "trans": ["【n.】峰，隆起"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "limb",
-    "trans": [
-      "【n.】肢体"
-    ],
+    "trans": ["【n.】肢体"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "branch",
-    "trans": [
-      "【n.】树枝"
-    ],
+    "trans": ["【n.】树枝"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "collect",
-    "trans": [
-      "【v.】收集"
-    ],
+    "trans": ["【v.】收集"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "publish",
-    "trans": [
-      "【v.】出版"
-    ],
+    "trans": ["【v.】出版"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "belief",
-    "trans": [
-      "【n.】信念"
-    ],
+    "trans": ["【n.】信念"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "magical",
-    "trans": [
-      "【adj.】有魔法的"
-    ],
+    "trans": ["【adj.】有魔法的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "although",
-    "trans": [
-      "【conj.】虽然"
-    ],
+    "trans": ["【conj.】虽然"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "primarily",
-    "trans": [
-      "【adv.】主要地"
-    ],
+    "trans": ["【adv.】主要地"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "scary",
-    "trans": [
-      "【adj.】可怕的"
-    ],
+    "trans": ["【adj.】可怕的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "text",
-    "trans": [
-      "【n.】文本"
-    ],
+    "trans": ["【n.】文本"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "add",
-    "trans": [
-      "【v.】补充，添加"
-    ],
+    "trans": ["【v.】补充，添加"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "suitable",
-    "trans": [
-      "【adj.】合适的，恰当的"
-    ],
+    "trans": ["【adj.】合适的，恰当的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "folktale",
-    "trans": [
-      "【n.】民间故事"
-    ],
+    "trans": ["【n.】民间故事"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "legend",
-    "trans": [
-      "【n.】传说"
-    ],
+    "trans": ["【n.】传说"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "storyteller",
-    "trans": [
-      "【n.】讲故事的人"
-    ],
+    "trans": ["【n.】讲故事的人"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "evil",
-    "trans": [
-      "【adj.】邪恶的"
-    ],
+    "trans": ["【adj.】邪恶的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "witch",
-    "trans": [
-      "【n.】女巫"
-    ],
+    "trans": ["【n.】女巫"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "being",
-    "trans": [
-      "【n.】生物"
-    ],
+    "trans": ["【n.】生物"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "dark",
-    "trans": [
-      "【adj.】阴暗的"
-    ],
+    "trans": ["【adj.】阴暗的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "soften",
-    "trans": [
-      "【v.】淡化"
-    ],
+    "trans": ["【v.】淡化"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "tale",
-    "trans": [
-      "【n.】故事"
-    ],
+    "trans": ["【n.】故事"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "moral",
-    "trans": [
-      "【n.】寓意"
-    ],
+    "trans": ["【n.】寓意"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "afraid",
-    "trans": [
-      "【adj.】畏惧的"
-    ],
+    "trans": ["【adj.】畏惧的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "angry",
-    "trans": [
-      "【adj.】发怒的"
-    ],
+    "trans": ["【adj.】发怒的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "forget",
-    "trans": [
-      "【v.】忘记"
-    ],
+    "trans": ["【v.】忘记"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "shocked",
-    "trans": [
-      "【adj.】震惊的"
-    ],
+    "trans": ["【adj.】震惊的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "affect",
-    "trans": [
-      "【v.】影响"
-    ],
+    "trans": ["【v.】影响"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "determined",
-    "trans": [
-      "【adj.】下定决心的"
-    ],
+    "trans": ["【adj.】下定决心的"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "moment",
-    "trans": [
-      "【n.】片刻"
-    ],
+    "trans": ["【n.】片刻"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "recognize",
-    "trans": [
-      "【v.】认出"
-    ],
+    "trans": ["【v.】认出"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "immediately",
-    "trans": [
-      "【adv.】立刻"
-    ],
+    "trans": ["【adv.】立刻"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "suddenly",
-    "trans": [
-      "【adv.】突然"
-    ],
+    "trans": ["【adv.】突然"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "raven",
-    "trans": [
-      "【n.】渡鸦"
-    ],
+    "trans": ["【n.】渡鸦"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "well",
-    "trans": [
-      "【n.】水井"
-    ],
+    "trans": ["【n.】水井"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "wish",
-    "trans": [
-      "【v.】希望"
-    ],
+    "trans": ["【v.】希望"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "turn into",
-    "trans": [
-      "【v.】变成"
-    ],
+    "trans": ["【v.】变成"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "look up",
-    "trans": [
-      "【v.】向上看"
-    ],
+    "trans": ["【v.】向上看"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "take back",
-    "trans": [
-      "【v.】收回（说过的话）"
-    ],
+    "trans": ["【v.】收回（说过的话）"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "cut off",
-    "trans": [
-      "【v.】切开"
-    ],
+    "trans": ["【v.】切开"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "accidentally",
-    "trans": [
-      "【adv.】意外地"
-    ],
+    "trans": ["【adv.】意外地"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "ring",
-    "trans": [
-      "【n.】戒指"
-    ],
+    "trans": ["【n.】戒指"],
     "usphone": "",
     "ukphone": ""
   },
   {
     "name": "hide",
-    "trans": [
-      "【v.】躲藏"
-    ],
+    "trans": ["【v.】躲藏"],
     "usphone": "",
     "ukphone": ""
   }

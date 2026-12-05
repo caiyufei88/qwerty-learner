@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: ['mainline.spec.ts', 'daily-plan.spec.ts', 'auth.spec.ts', 'backup.spec.ts'],
+  testMatch: ['mainline.spec.ts', 'daily-plan.spec.ts', 'auth.spec.ts', 'backup.spec.ts', 'default-word-books.spec.ts'],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

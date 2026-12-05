@@ -53,7 +53,7 @@ export default function DataSetting() {
         <div className={styles.section}>
           <span className={styles.sectionLabel}>数据导出</span>
           <span className={styles.sectionDescription}>
-            下载一份备份文件，包含练习记录、每日计划和进度、宠物喂养记录，以及自行导入的词书和词单。
+            下载一份备份文件，包含练习记录、每日计划和进度、宠物喂养记录，以及「我的词库」里的词书和词单。
           </span>
           <span className="pl-4 text-left text-sm font-bold leading-tight text-red-500">为了您的数据安全，请不要修改导出的数据文件。</span>
           <div className="flex h-3 w-full items-center justify-start px-5">
