@@ -48,7 +48,7 @@ export function CsvAppendLayout({ bookUrl, children }: { bookUrl?: string; child
             </Link>
             <span aria-hidden="true">›</span>
             <Link className={`${focus} hover:underline`} to={bookUrl ?? '/gallery?show=my-books'}>
-              我的词书
+              我的词库
             </Link>
             <span aria-hidden="true">›</span>
             <span aria-current="page" className="font-semibold text-slate-900 dark:text-slate-100">

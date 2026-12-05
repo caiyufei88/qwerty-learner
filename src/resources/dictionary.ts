@@ -4298,6 +4298,8 @@ const indonesianDicts: DictionaryResource[] = [
   },
 ]
 
+export const myBooksCategory = '我的词库'
+
 /**
  * Built-in dictionaries in an array.
  * Why arrays? Because it keeps the order across browsers.
@@ -4307,10 +4309,21 @@ export const dictionaryResources: DictionaryResource[] = [
     id: 'brooke-reading-vocab',
     name: 'Brooke 阅读理解词库',
     description: '阅读理解高频词汇',
-    category: '我的词书',
-    tags: ['我的词书'],
+    category: myBooksCategory,
+    tags: [myBooksCategory],
     url: '/dicts/BrookeReadingVocab.json',
     length: 39,
+    language: 'en',
+    languageCategory: 'en',
+  },
+  {
+    id: 're-vocab',
+    name: 'RE',
+    description: 'RE 阅读词汇',
+    category: myBooksCategory,
+    tags: [myBooksCategory],
+    url: '/dicts/RE.json',
+    length: 80,
     language: 'en',
     languageCategory: 'en',
   },

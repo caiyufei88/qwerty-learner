@@ -1,10 +1,10 @@
+import { myBooksCategory } from '@/resources/dictionary'
 import type { Dictionary, Word } from '@/typings'
 import { calcChapterCount } from '@/utils'
 import Dexie from 'dexie'
 import type { Table } from 'dexie'
 
 const localBookPrefix = 'local-wordbook:'
-export const localBookCategory = '我的词书'
 export const maxLocalWordBookNameLength = 80
 
 type WordSetDraft = { name: string; words: Word[]; inboxId?: string }
@@ -28,7 +28,12 @@ function getLocalWordSets(book: Dictionary) {
 
 export async function listLocalWordBooks(): Promise<Dictionary[]> {
   const books = await db.books.orderBy('createdAt').reverse().toArray()
-  return books.map((book) => ({ ...book, wordSets: getLocalWordSets(book) }))
+  return books.map((book) => ({
+    ...book,
+    category: myBooksCategory,
+    tags: [myBooksCategory],
+    wordSets: getLocalWordSets(book),
+  }))
 }
 
 export function isLocalWordBook(url: string) {
@@ -98,8 +103,8 @@ export async function saveLocalWordBook(name: string, drafts: WordSetDraft[]) {
       id,
       name: trimmedName,
       description: '从本地文件导入',
-      category: localBookCategory,
-      tags: [localBookCategory],
+      category: myBooksCategory,
+      tags: [myBooksCategory],
       url: localBookPrefix + id,
       length: words.length,
       chapterCount,

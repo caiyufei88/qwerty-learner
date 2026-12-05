@@ -358,7 +358,7 @@ export default function ImportWordsPage() {
     return (
       <CsvAppendLayout>
         <p role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">
-          找不到要追加的词书，请从「我的词书」重新打开。
+          找不到要追加的词书，请从「我的词库」重新打开。
         </p>
       </CsvAppendLayout>
     )
