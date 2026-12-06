@@ -1,9 +1,9 @@
 ---
-name: vocabulary-to-csv
-description: 词表转 CSV（Vocabulary to CSV）。从图片、PDF、Word、Excel 或 CSV 中提取整份英语词表，保留已有释义和词性，补全纯英文词表。选择本 Skill 并上传附件即可生成一份汇总 CSV。
+name: brooke-vocabulary-to-csv
+description: Brooke 词表转 CSV（Brooke Vocabulary to CSV）。从图片、PDF、Word、Excel 或 CSV 中提取整份英语词表，整理释义、词性和词形。选择本 Skill 并上传附件即可生成一份汇总 CSV。
 ---
 
-# 词表转 CSV
+# Brooke 词表转 CSV
 
 选中本 Skill 后，直接处理本次发送的附件。用户只上传文件时，按下方规则执行，无需提示词或确认提取范围。
 
@@ -13,6 +13,12 @@ description: 词表转 CSV（Vocabulary to CSV）。从图片、PDF、Word、Exc
 - 图片和扫描 PDF 按页面版面辨认各栏的中英配对。Word、可读 PDF、Excel 和 CSV 优先按词表结构读取，遍历含词表的页面和工作表，根据表头与内容匹配英文、中文释义和词性。纯英文列表也逐条提取。
 - 保留原有中文释义和词性。缺少释义或词性时，按例句或词表主题补全。无语境时使用常见义项和词性。将词性写在释义开头，例如 `【v.】暗示`。已有 `word,translation` 列时，保留已有内容并补齐空缺。
 - 对无法辨认的英文词头，继续输出其余可确认的词条，在回复中标出文件名和页码、工作表或行号。附件读不到时，指出具体文件并请用户重新上传可读版本。可读附件中看不到词表时，说明情况。
+
+## 补充词形
+
+- 按词条在原文中的词性和义项补全词形。可数名词只补复数，动词补三单、`-ing`、过去式和过去分词。过去式与过去分词相同时也分别保留。核对不规则变化，不盲目加后缀。
+- 保留 `word` 列原样。词条本身是复数或动词变形时，按对应原形判断词形。动词短语只变化其中的动词，变形中省去不定式 `to`。不可数名词和无适用变化的词条保留原释义。词形无法确认时保留原释义并在回复中注明。
+- 保留已有正确词形并补齐缺项。用全角分号把词形接在 `translation` 列的释义后，标签固定为 `复数：`、`三单：`、`-ing：`、`过去式：`、`过去分词：`。释义仍以 `【n.】`、`【v.】` 等词性标签开头。
 
 ## 交付 CSV
 
@@ -28,8 +34,8 @@ description: 词表转 CSV（Vocabulary to CSV）。从图片、PDF、Word、Exc
 
 ```csv
 word,translation
-take care of,【短语】照顾
-imply,【v.】暗示
+child,【n.】孩子；复数：children
+imply,【v.】暗示；三单：implies；-ing：implying；过去式：implied；过去分词：implied
 ```
 
 回复简报词条数量和待核对的位置。用户可在「每天背会儿单词」的目标词书里打开「追加单词」，选择 CSV 并核对保存。

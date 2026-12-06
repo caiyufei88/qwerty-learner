@@ -13,6 +13,8 @@ const download =
   'inline-flex items-center gap-2 rounded-lg bg-[#5944ae] px-3 py-2 text-sm font-bold text-white no-underline hover:bg-[#4e3a9c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500'
 const examplePreview =
   'block cursor-zoom-in overflow-hidden rounded-md border border-slate-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-slate-700'
+const vocabularySkill = 'brooke-vocabulary-to-csv'
+const markedWordsSkill = 'brooke-marked-words-to-csv'
 
 type PreviewImage = { src: string; width: number; height: number; alt: string }
 
@@ -34,18 +36,21 @@ function ImagePreview({ src, width, height, alt, title }: PreviewImage & { title
   )
 }
 
-function OperationExample(image: PreviewImage) {
+function OperationExample({ skillName, ...image }: PreviewImage & { skillName: string }) {
   return (
     <figure className="mt-3.5 border-t border-slate-200 pt-3 dark:border-slate-700">
-      <figcaption className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-100">操作示例截图：</figcaption>
+      <figcaption className="mb-2 text-sm text-slate-900 dark:text-slate-100">
+        <strong className="block">操作示例截图（改名前）</strong>
+        现在请选择 <code className="break-all">{skillName}</code>
+      </figcaption>
       <ImagePreview {...image} title="操作示例截图" />
     </figure>
   )
 }
 
 export default function CsvImportGuide({ returnTo, returnLabel }: { returnTo: string; returnLabel: string }) {
-  const vocabularySkillUrl = useHref('/vocabulary-to-csv.zip')
-  const markedWordsSkillUrl = useHref('/marked-words-to-csv.zip')
+  const vocabularySkillUrl = useHref(`/${vocabularySkill}.zip`)
+  const markedWordsSkillUrl = useHref(`/${markedWordsSkill}.zip`)
 
   return (
     <div className="min-h-screen bg-[#f6f5fa] text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -76,7 +81,7 @@ export default function CsvImportGuide({ returnTo, returnLabel }: { returnTo: st
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <a className={download} href={vocabularySkillUrl} download>
-                  <ArrowDown size={16} aria-hidden="true" /> 下载「词表转 CSV」Skill
+                  <ArrowDown size={16} aria-hidden="true" /> 下载「Brooke 词表转 CSV」Skill
                 </a>
                 <figure className="mt-3">
                   <ImagePreview src={vocabularyListExample} width={1440} height={1920} alt="教材中的中英文词表照片" title="词表照片示例" />
@@ -89,12 +94,13 @@ export default function CsvImportGuide({ returnTo, returnLabel }: { returnTo: st
                   src={vocabularyWorkBuddy}
                   width={1684}
                   height={748}
-                  alt="WorkBuddy 里选中词表转 CSV Skill 并上传词表图片"
+                  alt="WorkBuddy 里选择词表 Skill 并上传词表图片"
+                  skillName={vocabularySkill}
                 />
               </div>
               <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
                 <a className={download} href={markedWordsSkillUrl} download>
-                  <ArrowDown size={16} aria-hidden="true" /> 下载「标记词转 CSV」Skill
+                  <ArrowDown size={16} aria-hidden="true" /> 下载「Brooke 标记词转 CSV」Skill
                 </a>
                 <figure className="mt-3">
                   <ImagePreview
@@ -113,7 +119,8 @@ export default function CsvImportGuide({ returnTo, returnLabel }: { returnTo: st
                   src={markedWordsWorkBuddy}
                   width={1694}
                   height={358}
-                  alt="WorkBuddy 里选中标记词转 CSV Skill 并上传带标记的阅读图片"
+                  alt="WorkBuddy 里选择标记词 Skill 并上传带标记的阅读图片"
+                  skillName={markedWordsSkill}
                 />
               </div>
             </div>

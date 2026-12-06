@@ -325,7 +325,7 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   await expect(page.getByRole('button', { name: 'CSV', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'WorkBuddy', exact: true })).toHaveCount(0)
   await page.getByRole('link', { name: '怎么生成 CSV？' }).click()
-  await expect(page.getByRole('link', { name: '下载「词表转 CSV」Skill' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '下载「Brooke 词表转 CSV」Skill' })).toBeVisible()
   await page.getByRole('link', { name: '返回新建词书' }).click()
   await page.getByLabel('单词表 CSV').setInputFiles(csv('原词单', originalWords))
   await expect(page.getByRole('form', { name: '核对词条' }).getByRole('table').locator('..')).toHaveCSS('max-height', '768px')
@@ -393,19 +393,26 @@ test('appends CSV word sets to a legacy book and continues into the next set', a
   await expect(page.getByRole('heading', { name: '第二步：下载 CSV 并导入' })).toBeVisible()
   await expect(page.getByText(/^支持 skill 的 Agent 包括 WorkBuddy/)).toBeVisible()
   for (const [title, filename, alt, caption, operationAlt] of [
-    ['词表转 CSV', 'vocabulary-to-csv.zip', '教材中的中英文词表照片', '所有单词和短语', 'WorkBuddy 里选中词表转 CSV Skill 并上传词表图片'],
     [
-      '标记词转 CSV',
-      'marked-words-to-csv.zip',
+      'Brooke 词表转 CSV',
+      'brooke-vocabulary-to-csv.zip',
+      '教材中的中英文词表照片',
+      '所有单词和短语',
+      'WorkBuddy 里选择词表 Skill 并上传词表图片',
+    ],
+    [
+      'Brooke 标记词转 CSV',
+      'brooke-marked-words-to-csv.zip',
       '阅读文章照片，部分单词和短语下方有手写标记',
       '未标记的词不会收录',
-      'WorkBuddy 里选中标记词转 CSV Skill 并上传带标记的阅读图片',
+      'WorkBuddy 里选择标记词 Skill 并上传带标记的阅读图片',
     ],
   ]) {
     const skill = page.getByRole('link', { name: `下载「${title}」Skill` })
     const card = skill.locator('..')
     const example = card.getByRole('figure').filter({ hasText: caption })
-    const operation = card.getByRole('figure').filter({ hasText: '操作示例截图：' })
+    const operation = card.getByRole('figure').filter({ hasText: '操作示例截图（改名前）' })
+    await expect(operation.getByText(filename.replace(/\.zip$/, ''), { exact: true })).toBeVisible()
     for (const [figure, imageAlt] of [
       [example, alt],
       [operation, operationAlt],
