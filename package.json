@@ -66,6 +66,7 @@
     "dev": "node scripts/start-local.mjs",
     "start": "node scripts/start-local.mjs",
     "build": "cross-env CI=false vite build --base=./",
+    "deploy": "bash scripts/deploy-cloudflare.sh",
     "test": "echo \"No tests\"",
     "test:e2e": "playwright test",
     "test:e2e:mainline": "playwright test -c playwright.mainline.config.ts",
