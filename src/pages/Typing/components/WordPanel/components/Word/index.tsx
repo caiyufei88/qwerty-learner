@@ -76,8 +76,8 @@ export default function WordComponent({
   const [showImeTip, setShowImeTip] = useState(false)
   const imeTipTimerRef = useRef<number>()
   const completedWordRef = useRef<Word>()
-  const dictationEligible = useRef(true)
-  const wrongDictationRecorded = useRef(false)
+  // 偷看不再影响默写计数，只决定这个词能否计入「默写正确数」。
+  const dictationPeeked = useRef(false)
   // These languages are typed in Latin or ASCII. A CJK IME character is noise
   // unless the word itself asks for that character. Chinese and Japanese answers are not in this set.
   const guardImeNoise = currentLanguage === 'en' || currentLanguage === 'de' || currentLanguage === 'romaji' || currentLanguage === 'code'
@@ -143,8 +143,7 @@ export default function WordComponent({
 
   useEffect(() => {
     // run only when word changes
-    dictationEligible.current = true
-    wrongDictationRecorded.current = false
+    dictationPeeked.current = false
     let headword = ''
     try {
       headword = word.name.replace(new RegExp(' ', 'g'), EXPLICIT_SPACE)
@@ -214,7 +213,8 @@ export default function WordComponent({
 
   const handleHoverWord = useCallback(
     (checked: boolean) => {
-      if (checked && state.isTyping && wordDictationConfig.isOpen && isShowAnswerOnHover) dictationEligible.current = false
+      // 悬停只会显示答案，不影响默写计数；但这个词会失去「默写正确数」资格。
+      if (checked && state.isTyping && wordDictationConfig.isOpen && isShowAnswerOnHover) dictationPeeked.current = true
       setIsHoveringWord(checked)
     },
     [isShowAnswerOnHover, state.isTyping, wordDictationConfig.isOpen],
@@ -298,8 +298,8 @@ export default function WordComponent({
       isEqual = isIgnoreCase ? inputChar.toLowerCase() === correctChar.toLowerCase() : inputChar === correctChar
     }
 
-    if (!wordDictationConfig.isOpen || (isShowAnswerOnHover && isHoveringWord)) dictationEligible.current = false
-    const isDictating = wordDictationConfig.isOpen && dictationEligible.current
+    // 鼠标已经停在单词上时换词不会再触发 mouseenter，按键时再检查一次偷看。
+    if (wordDictationConfig.isOpen && isShowAnswerOnHover && isHoveringWord) dictationPeeked.current = true
     if (isEqual) {
       // 输入正确时
       setWordState((state) => {
@@ -310,8 +310,11 @@ export default function WordComponent({
       if (inputLength >= wordState.displayWord.length) {
         // 完成输入时
         completedWordRef.current = word
-        const mode = !wordDictationConfig.isOpen ? 'reading' : isDictating ? 'dictation' : undefined
-        void recordDailyWord(word.name, bookId, mode).catch(console.error)
+        // 默写开关开着就计默写，否则计背诵。每完整打完一遍计一次，不看是否偷看、不管今天是否计过。
+        const mode = wordDictationConfig.isOpen ? 'dictation' : 'reading'
+        // 「今日默写正确数」要求：默写模式下，没偷看，且第一遍就拼对（中途没有任何打错）。
+        const clean = mode === 'dictation' && !dictationPeeked.current && !wordState.hasMadeInputWrong
+        void recordDailyWord(word.name, bookId, mode, true, clean).catch(console.error)
         setWordState((state) => {
           state.letterStates[inputLength - 1] = 'correct'
           state.isFinished = true
@@ -327,11 +330,7 @@ export default function WordComponent({
 
       dispatch({ type: TypingStateActionType.REPORT_CORRECT_WORD })
     } else {
-      if (isDictating && !wrongDictationRecorded.current) {
-        wrongDictationRecorded.current = true
-        void recordDailyWord(word.name, bookId, 'dictation', false).catch(console.error)
-      }
-      // 出错时
+      // 出错时不计入默写/背诵统计，完整打完时才计一次。
       playBeepSound()
       setWordState((state) => {
         state.letterStates[inputLength - 1] = 'wrong'

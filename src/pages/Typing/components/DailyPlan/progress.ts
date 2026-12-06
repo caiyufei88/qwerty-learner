@@ -31,13 +31,13 @@ type PetProgress = {
 type Pet = { id: 'cat'; lastFood?: FoodId; progress?: PetProgress }
 type GlobalPet = Pet & { progress: PetProgress }
 type PracticedWords = Record<PracticeMode, string[]>
-type BookPractice = { bookId: string; words: PracticedWords }
+type BookPractice = { bookId: string; words: PracticedWords; correctDictation?: number }
 type PracticeDay = {
   day: string
   fed: number
   completed: boolean
   practiced: PracticedWords
-  dailyPractice?: { words: PracticedWords; incomplete: boolean; byBook?: BookPractice[] }
+  dailyPractice?: { words: PracticedWords; incomplete: boolean; byBook?: BookPractice[]; correctDictation?: number }
   reward?: LegacyMeal
   activeMealId?: string
   earnedCoins?: number
@@ -218,6 +218,14 @@ function mergePractice(entries: PracticedWords[]): PracticedWords {
   }
 }
 
+// 今日统计按次数累计：每打完一遍计一次，重复的词不去重。
+function sumPractice(entries: PracticedWords[]): PracticedWords {
+  return {
+    reading: entries.flatMap(({ reading }) => reading),
+    dictation: entries.flatMap(({ dictation }) => dictation),
+  }
+}
+
 async function activeBookPractice(progress: PracticeDay): Promise<BookPractice[]> {
   const daily = retainDailyPractice(progress)
   if (daily.byBook) return daily.byBook
@@ -345,12 +353,14 @@ export async function resetBookAndDailyPractice(bookId: string) {
     const progress = await db.days.get(day)
     if (progress) {
       const entries = await activeBookPractice(progress)
-      retainDailyPractice(progress).byBook = entries.filter((entry) => entry.bookId !== bookId)
+      const daily = retainDailyPractice(progress)
+      daily.byBook = entries.filter((entry) => entry.bookId !== bookId)
+      daily.correctDictation = daily.byBook.reduce((total, entry) => total + (entry.correctDictation ?? 0), 0)
       await db.days.put(progress)
     }
     await db.words.where('bookId').equals(bookId).delete()
     await db.bookDays.where('bookId').equals(bookId).delete()
-    await Dexie.waitFor(() => resetBookPracticeRecords(bookId, day))
+    await Dexie.waitFor(() => resetBookPracticeRecords(bookId))
   })
 }
 
@@ -380,7 +390,7 @@ export async function readDailyPlan(day: string) {
     const [saved, { pet, migratedHistory }] = await Promise.all([db.goals.get('active'), loadGlobalPet(day)])
     const history = migratedHistory ?? (await db.days.toArray())
     const progress = history.find((entry) => entry.day === day)
-    const today = progress ? mergePractice((await activeBookPractice(progress)).map(({ words }) => words)) : emptyPractice()
+    const today = progress ? sumPractice((await activeBookPractice(progress)).map(({ words }) => words)) : emptyPractice()
     const plan = saved && goalSettings(saved)
     const reward = pet.progress.meals[0]
     return {
@@ -390,6 +400,7 @@ export async function readDailyPlan(day: string) {
       canFeed: Boolean(reward) || hasZeroGoals(plan),
       todayReadCount: today.reading.length,
       todayWrittenCount: today.dictation.length,
+      todayCorrectCount: progress?.dailyPractice?.correctDictation ?? 0,
       ...getPracticeHistory(history),
       gardenDays: history.filter((entry) => entry.completed).length,
       petWeight: pet.progress.weight,
@@ -461,7 +472,7 @@ export async function prepareMeal() {
   })
 }
 
-export async function recordDailyWord(name: string, bookId: string, mode?: PracticeMode, correct = true) {
+export async function recordDailyWord(name: string, bookId: string, mode?: PracticeMode, correct = true, clean = false) {
   const key = wordKey(name)
   if (!key) return
   const day = localDay()
@@ -490,24 +501,25 @@ export async function recordDailyWord(name: string, bookId: string, mode?: Pract
     const pet = await getGlobalPetForUpdate(day)
     const dayProgress = (await db.days.get(day)) ?? newDay(day)
     const daily = retainDailyPractice(dayProgress)
-    const needsBookAttribution = !daily.byBook
     const entries = await activeBookPractice(dayProgress)
     let book = entries.find((entry) => entry.bookId === bookId)
     if (!book) {
       book = { bookId, words: emptyPractice() }
       entries.push(book)
     }
-    const newForBook = !book.words[mode].includes(key)
-    if (newForBook) book.words[mode].push(key)
-
-    const today = daily.words[mode]
-    const newForDay = !today.includes(key)
-    const newForRound = !dayProgress.activeMealId && !dayProgress.practiced[mode].includes(key)
-    if (newForDay) today.push(key)
-    if (newForRound) dayProgress.practiced[mode].push(key)
-    const unlocked = newForRound && plan && unlockMeal(dayProgress, goalSettings(plan), pet)
+    // 每完整打完一遍就计一次：今日统计和开饭进度都按次数累计，同一个词重复练习也重复计数。
+    book.words[mode].push(key)
+    daily.words[mode].push(key)
+    if (mode === 'dictation' && clean) {
+      // 「今日默写正确数」：默写模式下没偷看且第一遍就拼对，每打完一遍计一次，只按默写统计。
+      book.correctDictation = (book.correctDictation ?? 0) + 1
+      daily.correctDictation = (daily.correctDictation ?? 0) + 1
+    }
+    const roundOpen = !dayProgress.activeMealId
+    if (roundOpen) dayProgress.practiced[mode].push(key)
+    const unlocked = roundOpen && plan && unlockMeal(dayProgress, goalSettings(plan), pet)
     if (unlocked) await db.pet.put(pet)
-    if (needsBookAttribution || newForBook || newForDay || newForRound) await db.days.put(dayProgress)
+    await db.days.put(dayProgress)
   })
 }
 

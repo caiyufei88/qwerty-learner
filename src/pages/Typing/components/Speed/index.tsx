@@ -1,20 +1,23 @@
-import type { DailyPracticeMetrics } from '../../hooks/useDailyPlan'
-import { TypingContext } from '../../store'
+import type { DailyPlanDashboard, DailyPracticeMetrics } from '../../hooks/useDailyPlan'
 import InfoBox from './InfoBox'
-import { readBookInputCounts, readDailyPracticeSeconds } from '@/utils/db'
+import { readDailyPracticeSeconds } from '@/utils/db'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useContext } from 'react'
 
-export default function Speed({ bookId, day, dailyMetrics }: { bookId: string; day: string; dailyMetrics: DailyPracticeMetrics }) {
-  // eslint-disable-next-line  @typescript-eslint/no-non-null-assertion
-  const { state } = useContext(TypingContext)!
+export default function Speed({
+  day,
+  dailyMetrics,
+  dashboard,
+}: {
+  day: string
+  dailyMetrics: DailyPracticeMetrics
+  dashboard?: DailyPlanDashboard
+}) {
   const todaySeconds = useLiveQuery(() => readDailyPracticeSeconds(day), [day], 0)
-  const bookCounts = useLiveQuery(() => readBookInputCounts(bookId), [bookId])
-  const correct = (bookCounts?.correct ?? 0) + state.chapterData.correctCount
-  const total = correct + (bookCounts?.wrong ?? 0) + state.chapterData.wrongCount
-  const accuracy = total === 0 ? 100 : Math.round((correct / total) * 100)
   const minutes = String(Math.floor(todaySeconds / 60)).padStart(2, '0')
   const seconds = String(todaySeconds % 60).padStart(2, '0')
+  const correctCount = dashboard?.todayCorrectCount
+  const dictationTotal = dashboard?.todayWrittenCount
+  const correctRate = correctCount === undefined || !dictationTotal ? '—' : `${Math.round((correctCount / dictationTotal) * 100)}%`
 
   return (
     <div
@@ -26,11 +29,19 @@ export default function Speed({ bookId, day, dailyMetrics }: { bookId: string; d
       <InfoBox
         info={dailyMetrics.reading.text}
         description="今日背诵"
-        title="完整打完一个单词才计入背诵。同一天重复练习同一个词只算一次，换词书也一样。直接跳过的词不计入。"
+        title="完整打完一个单词才计入背诵，每打完一遍计一次，重复练习同一个词也重复计数。直接跳过的词不计入。"
       />
-      <InfoBox info={dailyMetrics.dictation.text} description="今日默写" title="默写单独计数。同一天重复默写同一个词只算一次。" />
-      <InfoBox info={String(state.chapterData.correctCount)} description="正确数" />
-      <InfoBox info={`${accuracy}%`} description="正确率" />
+      <InfoBox
+        info={dailyMetrics.dictation.text}
+        description="今日默写"
+        title="默写单独计数，每打完一遍计一次。同一天重复默写同一个词，每遍都算。"
+      />
+      <InfoBox
+        info={correctCount === undefined ? '—' : String(correctCount)}
+        description="今日默写正确数"
+        title="今天所有词书里，默写模式下没有偷看（没有悬停或按 Tab 看答案）并且第一遍就拼对的词数。重复默写同一个词，每遍都算，明天自动清零。"
+      />
+      <InfoBox info={correctRate} description="今日默写正确率" title="今日默写正确数 ÷ 今日默写 × 100%。" />
     </div>
   )
 }

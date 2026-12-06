@@ -119,10 +119,14 @@
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
-.planField input:read-only,
+.planField input:disabled,
 .planField select:disabled,
 .estimate {
   background: #f0f3eb;
+}
+.planField input:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--ink);
 }
 .selectedBook,
 .savedNote,

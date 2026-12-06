@@ -241,7 +241,7 @@ const App: React.FC = () => {
                     {!isLoading && !state.isFinished && (
                       <div className="flex w-full flex-col items-center gap-3 px-4">
                         <Progress dailyMetrics={metrics} />
-                        <Speed bookId={reviewModeInfo.collection ?? currentDictId} day={localDay()} dailyMetrics={metrics} />
+                        <Speed day={localDay()} dailyMetrics={metrics} dashboard={dashboard} />
                       </div>
                     )}
                   </div>

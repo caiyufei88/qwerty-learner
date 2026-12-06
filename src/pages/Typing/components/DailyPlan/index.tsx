@@ -189,7 +189,7 @@ export default function WordPlanPage() {
                   step="1"
                   required
                   value={fields.reading}
-                  readOnly={!editing || saving}
+                  disabled={!editing || saving}
                   onChange={(event) => setDraft({ ...fields, reading: event.target.value })}
                 />
               </label>
@@ -202,7 +202,7 @@ export default function WordPlanPage() {
                   step="1"
                   required
                   value={fields.dictation}
-                  readOnly={!editing || saving}
+                  disabled={!editing || saving}
                   onChange={(event) => setDraft({ ...fields, dictation: event.target.value })}
                 />
               </label>

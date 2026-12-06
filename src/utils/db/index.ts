@@ -73,9 +73,9 @@ export async function recordDailyPracticeSecond(day: string) {
   })
 }
 
-export async function resetBookPracticeRecords(dict: string, day: string) {
-  await db.transaction('rw', [db.practiceTimes, db.chapterRecords, db.wordRecords, db.reviewRecords], async () => {
-    await db.practiceTimes.put({ day, seconds: 0 })
+export async function resetBookPracticeRecords(dict: string) {
+  // 今日用时是当天全部词书的总时长，清空单本词书不影响它。
+  await db.transaction('rw', [db.chapterRecords, db.wordRecords, db.reviewRecords], async () => {
     await db.chapterRecords.where('dict').equals(dict).delete()
     await db.reviewRecords.where('dict').equals(dict).delete()
     await db.wordRecords
