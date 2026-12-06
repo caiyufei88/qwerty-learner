@@ -22,7 +22,9 @@
       // https://username.github.io/repo-name/one/two?a=b&c=d#qwe becomes
       // https://username.github.io/repo-name/?/one/two&a=b~and~c=d#qwe
       // Otherwise, leave pathSegmentsToKeep as 0.
-      var pathSegmentsToKeep = 1
+      // GitHub Pages serves this app under /qwerty-learner/, while the
+      // Cloudflare Pages deployment serves it from the domain root.
+      var pathSegmentsToKeep = window.location.pathname.split('/')[1] === 'qwerty-learner' ? 1 : 0
 
       var l = window.location
       l.replace(
