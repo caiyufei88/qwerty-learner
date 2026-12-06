@@ -7,6 +7,7 @@ import WordComponent from './components/Word'
 import { usePrefetchPronunciationSound } from '@/hooks/usePronunciation'
 import useSpeech from '@/hooks/useSpeech'
 import {
+  isReferenceWordAboveInputAtom,
   isReviewModeAtom,
   isShowPrevAndNextWordAtom,
   isTextSelectableAtom,
@@ -19,7 +20,7 @@ import {
 import type { Word } from '@/typings'
 import { splitWordDetails } from '@/utils/wordDetails'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 
 export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPracticeFocused: boolean; onPracticeInput: () => void }) {
@@ -27,8 +28,12 @@ export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPr
   const { state, dispatch } = useContext(TypingContext)!
   const phoneticConfig = useAtomValue(phoneticConfigAtom)
   const wordDictationConfig = useAtomValue(wordDictationConfigAtom)
+  const isReferenceWordAboveInput = useAtomValue(isReferenceWordAboveInputAtom)
   const isTextSelectable = useAtomValue(isTextSelectableAtom)
   const isShowPrevAndNextWord = useAtomValue(isShowPrevAndNextWordAtom)
+  const practiceAreaRef = useRef<HTMLDivElement>(null)
+  const practiceGroupRef = useRef<HTMLDivElement>(null)
+  const inputRowRef = useRef<HTMLDivElement>(null)
   const [wordComponentKey, setWordComponentKey] = useState(0)
   const [currentWordExerciseCount, setCurrentWordExerciseCount] = useState(0)
   const { times: loopWordTimes } = useAtomValue(loopWordConfigAtom)
@@ -46,6 +51,40 @@ export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPr
   const { speak, cancel, speaking } = useSpeech(meaningToRead, speechOptions)
   const meaningPronunciation = useMemo(() => ({ play: (onEnd?: () => void) => speak(true, onEnd), cancel }), [speak, cancel])
   const currentAttempt = `${state.chapterData.attemptId}-${state.chapterData.index}-${wordComponentKey}`
+
+  useLayoutEffect(() => {
+    const area = practiceAreaRef.current
+    const group = practiceGroupRef.current
+    const input = inputRowRef.current
+    if (!isReferenceWordAboveInput || !area || !group || !input) return
+
+    const centerInputRow = () => {
+      // Measure the normal position each time so the offset does not accumulate.
+      group.style.top = ''
+      const areaBounds = area.getBoundingClientRect()
+      const groupBounds = group.getBoundingClientRect()
+      const inputBounds = input.getBoundingClientRect()
+      const desiredOffset = window.innerHeight / 2 - (inputBounds.top + inputBounds.height / 2)
+
+      // The toolbar has 24px of bottom padding. Keep 8px clear on shorter windows.
+      const minimumOffset = areaBounds.top - 16 - groupBounds.top
+      const maximumOffset = areaBounds.bottom - groupBounds.bottom
+      group.style.top = `${Math.max(minimumOffset, Math.min(desiredOffset, maximumOffset))}px`
+    }
+
+    centerInputRow()
+    const observer = new ResizeObserver(centerInputRow)
+    observer.observe(area)
+    observer.observe(group)
+    observer.observe(input)
+    window.addEventListener('resize', centerInputRow)
+
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', centerInputRow)
+      group.style.top = ''
+    }
+  }, [currentAttempt, currentWord, isReferenceWordAboveInput])
 
   useEffect(() => {
     if (state.isTyping && canReadMeaning && !readWord) {
@@ -169,16 +208,16 @@ export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPr
   }, [isShowTranslation, state.isTransVisible])
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center">
+    <div ref={practiceAreaRef} className="relative flex h-full w-full flex-col items-center justify-center">
       {isShowPrevAndNextWord && state.isTyping && (
         <div className="absolute inset-x-0 top-2 hidden justify-between px-6 lg:flex">
           <PrevAndNextWord type="prev" />
           <PrevAndNextWord type="next" />
         </div>
       )}
-      <div className="flex w-full flex-grow flex-col items-center justify-center py-12">
+      <div className="flex w-full flex-grow flex-col items-center justify-center pb-[4.5rem] pt-6">
         {currentWord && (
-          <div className="relative flex w-full justify-center">
+          <div ref={practiceGroupRef} className="relative flex w-full justify-center">
             {!state.isTyping && (
               <div className="absolute flex h-full w-full justify-center">
                 <div className="z-10 flex w-full items-center backdrop-blur-sm">
@@ -199,6 +238,7 @@ export default function WordPanel({ isPracticeFocused, onPracticeInput }: { isPr
               />
               <WordComponent
                 word={currentWord}
+                inputRowRef={inputRowRef}
                 onFinish={onFinish}
                 onPracticeInput={onPracticeInput}
                 isPracticeFocused={isPracticeFocused}

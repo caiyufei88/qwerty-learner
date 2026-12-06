@@ -44,6 +44,13 @@ export default function DictionaryComponent({ dictionary, isPicked, onSelect, on
     [dictStats, chapterCount],
   )
 
+  const openLocalBook = () => {
+    const next = new URLSearchParams(params)
+    next.set('show', 'my-books')
+    next.set('book', dictionary.id)
+    setParams(next)
+  }
+
   const handleDelete = async () => {
     if (deleting) return
     setDeleting(true)
@@ -79,6 +86,7 @@ export default function DictionaryComponent({ dictionary, isPicked, onSelect, on
       tabIndex={0}
       aria-label={isLocal ? `选择词书 ${dictionary.name}` : undefined}
       aria-pressed={isLocal ? isPicked : undefined}
+      onClick={isLocal ? openLocalBook : undefined}
       onMouseEnter={isLocal ? onSelect : undefined}
       onMouseLeave={isLocal ? onDeselect : undefined}
       onFocus={isLocal ? onSelect : undefined}
@@ -145,10 +153,7 @@ export default function DictionaryComponent({ dictionary, isPicked, onSelect, on
                 className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white shadow hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
                 onClick={(event) => {
                   event.stopPropagation()
-                  const next = new URLSearchParams(params)
-                  next.set('show', 'my-books')
-                  next.set('book', dictionary.id)
-                  setParams(next)
+                  openLocalBook()
                 }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') event.stopPropagation()
@@ -169,7 +174,7 @@ export default function DictionaryComponent({ dictionary, isPicked, onSelect, on
             </div>
             <button
               type="button"
-              className="absolute -bottom-3 right-2 flex items-center gap-1 rounded-md border border-red-200 bg-white px-1.5 py-1.5 text-[10px] font-medium leading-none text-red-600 shadow-sm hover:border-red-400 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 dark:border-red-900 dark:bg-gray-800 dark:text-red-400 dark:hover:bg-red-950"
+              className="absolute -bottom-1 right-2 flex items-center gap-1 rounded-md border border-red-200 bg-white px-1.5 py-1.5 text-[10px] font-medium leading-none text-red-600 shadow-sm hover:border-red-400 hover:bg-red-50 hover:text-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 dark:border-red-900 dark:bg-gray-800 dark:text-red-400 dark:hover:bg-red-950"
               onClick={(event) => {
                 event.stopPropagation()
                 setDeleteError('')

@@ -518,6 +518,11 @@ test('swaps the input and reference word from the practice toolbar and remembers
   const input = page.getByRole('group', { name: '单词输入' })
   const reference = page.locator('[data-practice-word]')
   const top = (row: typeof input) => row.evaluate((element) => element.getBoundingClientRect().top)
+  const inputCenterOffset = () =>
+    input.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      return Math.abs(bounds.top + bounds.height / 2 - window.innerHeight / 2)
+    })
 
   await expect(reference).toBeVisible()
   await expect(swap).toHaveAttribute('aria-checked', 'false')
@@ -528,6 +533,7 @@ test('swaps the input and reference word from the practice toolbar and remembers
   await expect(swap).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByText('按任意键开始', { exact: true })).toBeVisible()
   expect(await top(reference)).toBeLessThan(await top(input))
+  await expect.poll(inputCenterOffset).toBeLessThan(1)
 
   await page.getByRole('button', { name: '开始', exact: true }).click()
   await page.keyboard.press(FIRST_WORD[0])
@@ -544,6 +550,7 @@ test('swaps the input and reference word from the practice toolbar and remembers
   await expect(swap).toHaveAttribute('aria-checked', 'true')
   await expect(reference).toBeVisible()
   expect(await top(reference)).toBeLessThan(await top(input))
+  await expect.poll(inputCenterOffset).toBeLessThan(1)
 })
 
 test('pauses after five minutes without practice input and preserves the partial word on resume', async ({ page }) => {

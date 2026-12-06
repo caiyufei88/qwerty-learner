@@ -21,7 +21,14 @@ for (const book of defaults) {
     await card.hover()
     await card.getByRole('button', { name: '进入', exact: true }).click()
     const detail = page.getByRole('dialog')
-    await expect(detail.getByRole('region', { name: book.name, exact: true })).toBeVisible()
+    const originalWordSet = detail.getByRole('region', { name: book.name, exact: true })
+    await expect(originalWordSet).toBeVisible()
+    await detail.getByRole('button', { name: 'Close', exact: true }).click()
+
+    await card.hover()
+    // Click the empty space below the word count, inside the card body.
+    await card.click({ position: { x: 30, y: 115 } })
+    await expect(originalWordSet).toBeVisible()
     await detail.getByRole('link', { name: '追加单词', exact: true }).click()
     await page.getByLabel('单词表 CSV').setInputFiles({
       name: '新增词单.csv',

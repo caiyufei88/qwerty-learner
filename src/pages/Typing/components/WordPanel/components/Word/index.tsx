@@ -30,6 +30,7 @@ import type { PracticeWord, Word } from '@/typings'
 import { CTRL, getUtcStringForMixpanel, isImeText, straightenQuotes } from '@/utils'
 import { useSaveWordRecord } from '@/utils/db'
 import { useAtomValue } from 'jotai'
+import type { Ref } from 'react'
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import { useImmer } from 'use-immer'
@@ -38,12 +39,14 @@ const vowelLetters = ['A', 'E', 'I', 'O', 'U']
 
 export default function WordComponent({
   word,
+  inputRowRef,
   onFinish,
   onPracticeInput,
   isPracticeFocused,
   pronunciationFollowUp,
 }: {
   word: PracticeWord
+  inputRowRef: Ref<HTMLDivElement>
   onFinish: (skipRepeats?: boolean) => void
   onPracticeInput: () => void
   isPracticeFocused: boolean
@@ -467,6 +470,7 @@ export default function WordComponent({
         }`}
       >
         <div
+          ref={inputRowRef}
           role="group"
           aria-label="单词输入"
           className={`col-start-2 min-w-0 break-all font-mono leading-tight tracking-[0.18em] ${
