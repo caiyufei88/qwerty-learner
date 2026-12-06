@@ -38,11 +38,7 @@ export default function KeyEventHandler({
 
     const onPracticeSpace = (event: KeyboardEvent) => {
       if (event.key !== ' ' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing || event.keyCode === 229) return
-      if (
-        event.target instanceof Element &&
-        event.target.closest(`${controlSelector}, [aria-expanded="true"], [data-pronunciation-trigger]:focus-visible`)
-      )
-        return
+      if (event.target instanceof Element && event.target.closest(`${controlSelector}, [aria-expanded="true"]`)) return
       // Popover buttons can keep focus after closing and activate on Space before the window's normal listener sees it.
       event.stopPropagation()
       onKeydown(event)

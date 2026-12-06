@@ -14,7 +14,6 @@ export default function PronunciationToggles() {
     <Popover className="relative shrink-0">
       <Popover.Button
         aria-label="发音开关"
-        data-pronunciation-trigger
         className={`grid h-8 w-8 place-items-center rounded-md hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 ui-open:bg-indigo-50 dark:hover:bg-gray-700 dark:ui-open:bg-gray-700 ${
           hasPronunciation ? 'text-indigo-500 dark:text-indigo-400' : 'text-gray-500 dark:text-gray-400'
         }`}

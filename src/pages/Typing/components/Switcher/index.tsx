@@ -6,7 +6,7 @@ import Tooltip from '@/components/Tooltip'
 import { isReferenceWordAboveInputAtom } from '@/store'
 import { CTRL } from '@/utils'
 import { useAtom } from 'jotai'
-import { useContext, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import IconKeyboard from '~icons/ic/round-keyboard'
 import IconArrowsSort from '~icons/tabler/arrows-sort'
@@ -16,11 +16,25 @@ import IconLanguageOff from '~icons/tabler/language-off'
 export default function Switcher() {
   const { state, dispatch } = useContext(TypingContext) ?? {}
   const [isHandPositionOpen, setIsHandPositionOpen] = useState(false)
+  const handButtonRef = useRef<HTMLButtonElement>(null)
+  const restoringHandFocus = useRef(false)
+  const restoringHandFocusTimer = useRef<number>()
   const [isReferenceWordAboveInput, setIsReferenceWordAboveInput] = useAtom(isReferenceWordAboveInputAtom)
 
   const openHandPosition = () => {
     dispatch?.({ type: TypingStateActionType.SET_IS_TYPING, payload: false })
     setIsHandPositionOpen(true)
+  }
+
+  const closeHandPosition = () => {
+    // The dialog returns focus to this button when it closes. Drop that focus
+    // so Space keeps typing instead of reopening the dialog.
+    restoringHandFocus.current = true
+    window.clearTimeout(restoringHandFocusTimer.current)
+    restoringHandFocusTimer.current = window.setTimeout(() => {
+      restoringHandFocus.current = false
+    }, 1000)
+    setIsHandPositionOpen(false)
   }
 
   const changeTransVisibleState = () => {
@@ -82,16 +96,23 @@ export default function Switcher() {
       </Tooltip>
       <Tooltip className="h-7 w-7" content="指法图示">
         <button
+          ref={handButtonRef}
           type="button"
           aria-label="指法图示"
           aria-haspopup="dialog"
           className="grid h-7 w-7 place-items-center rounded text-lg text-indigo-500 hover:bg-indigo-100 dark:hover:bg-indigo-950"
           onClick={openHandPosition}
+          onFocus={() => {
+            if (!restoringHandFocus.current) return
+            restoringHandFocus.current = false
+            window.clearTimeout(restoringHandFocusTimer.current)
+            handButtonRef.current?.blur()
+          }}
         >
           <IconKeyboard aria-hidden />
         </button>
       </Tooltip>
-      <HandPositionIllustration open={isHandPositionOpen} onClose={() => setIsHandPositionOpen(false)} />
+      <HandPositionIllustration open={isHandPositionOpen} onClose={closeHandPosition} />
     </div>
   )
 }

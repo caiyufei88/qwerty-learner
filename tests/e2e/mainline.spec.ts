@@ -154,6 +154,33 @@ for (const mode of ['背诵', '默写']) {
   })
 }
 
+test('keeps Space for practice after closing the pronunciation popover and hand illustration', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('按任意键开始')).toBeVisible()
+  const toolbar = page.getByRole('navigation', { name: '练习工具栏' })
+  const input = page.getByRole('group', { name: '单词输入' })
+  await toolbar.getByRole('button', { name: '开始' }).click()
+
+  const pronunciation = toolbar.getByRole('button', { name: '发音开关' })
+  await pronunciation.click()
+  await toolbar.getByRole('switch', { name: '单词发音' }).click()
+  await pronunciation.click()
+  await expect(toolbar.getByRole('switch', { name: '单词发音' })).toHaveCount(0)
+
+  await page.keyboard.press('Space')
+  expect(await input.evaluate((element) => element.textContent)).toBe(' ')
+  await expect(toolbar.getByRole('switch', { name: '单词发音' })).toHaveCount(0)
+
+  await toolbar.getByRole('button', { name: '指法图示' }).click()
+  const illustration = page.getByRole('dialog', { name: '推荐打字指法图示' })
+  await expect(illustration).toBeVisible()
+  await illustration.getByRole('button', { name: '关闭指法图示' }).click()
+  await expect(illustration).toBeHidden()
+  await page.keyboard.press('Space')
+  await expect(illustration).toBeHidden()
+  await expect(toolbar.getByRole('button', { name: '暂停' })).toBeVisible()
+})
+
 test('shows practice stats and saves chapter mistakes to the error book on request', async ({ page }) => {
   await page.addInitScript(() => {
     if (localStorage.getItem('fontsize') === null) {
