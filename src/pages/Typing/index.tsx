@@ -142,19 +142,23 @@ const App: React.FC = () => {
     if (!isPracticePage || state.isTyping || state.isFinished) return
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.target instanceof Element &&
-        e.target.closest('[role="dialog"], [data-task-sidebar], [role="switch"], [aria-haspopup="dialog"]:focus-visible')
-      )
-        return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return
+      if (e.target instanceof Element) {
+        const control = e.target.closest(
+          '[role="dialog"], [role="menu"], [role="listbox"], [role="option"], [role="switch"], [data-task-sidebar], [aria-expanded="true"], [aria-haspopup], input, textarea, select, [contenteditable="true"]',
+        )
+        // A focused popover button would otherwise turn Space into a click.
+        if (control) return
+      }
       if (!isLoading && e.key !== 'Enter' && (isLegal(e.key) || e.key === ' ') && !e.altKey && !e.ctrlKey && !e.metaKey) {
         e.preventDefault()
+        e.stopPropagation()
         dispatch({ type: TypingStateActionType.SET_IS_TYPING, payload: true })
       }
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
 
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [state.isTyping, state.isFinished, isLoading, dispatch, isPracticePage])
 
   useEffect(() => {
