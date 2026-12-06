@@ -323,7 +323,7 @@ export default function WordPlanPage() {
               <p className={styles.dialogBook}>{bookToClear.name}</p>
               <Dialog.Description as="div" className={styles.dialogDescription}>
                 <p>清空后，本词书已背诵的单词记录将会被清零，请谨慎操作。</p>
-                <p>本词书的默写和章节进度也会重置。已经计入每日任务的词数、毛球的成长和金币会保留。</p>
+                <p>本词书的默写和章节进度也会重置，首页的今日背诵和今日默写会按其他词书的练习重新统计。毛球的成长和金币会保留。</p>
               </Dialog.Description>
               {message && (
                 <p className={styles.error} role="alert">

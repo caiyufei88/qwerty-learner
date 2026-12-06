@@ -311,6 +311,36 @@ test('shows practice stats and saves chapter mistakes to the error book on reque
   await expect(stats.getByText(/^\d+:\d{2}$/)).not.toHaveText('01:20')
 })
 
+test('keeps paste import save available and prompts for the book name', async ({ page }) => {
+  await page.goto('/import-words')
+  await page.getByRole('button', { name: '粘贴词单', exact: true }).click()
+
+  const save = page.getByRole('button', { name: '创建词书并保存' })
+  const bookName = page.getByLabel('词书名称', { exact: true })
+  const nameError = page.getByText('词书名称为空，请填写词书名称再保存。', { exact: true })
+  await expect(save).toBeVisible()
+  await expect(save).toBeEnabled()
+  await expect(nameError).toBeHidden()
+  await save.click()
+  await expect(nameError).toBeVisible()
+  await expect(bookName).toBeFocused()
+
+  await page.getByLabel('词单内容').fill('borrow — 借入\ntake care of — 照顾')
+  await page.getByRole('button', { name: '预览词单' }).click()
+  await expect(page.getByText('2 条单词记录', { exact: true })).toBeVisible()
+  await bookName.fill('   ')
+  await save.click()
+  await expect(nameError).toBeVisible()
+  await expect(page).toHaveURL(/\/import-words$/)
+
+  await bookName.fill('阅读词书')
+  await expect(nameError).toBeHidden()
+  await save.click()
+  await expect(page.getByRole('region', { name: '粘贴词单', exact: true })).toBeVisible()
+  const savedBookId = new URL(page.url()).searchParams.get('book')!
+  expect(await readLocalWordNames(page, savedBookId)).toEqual(['borrow', 'take care of'])
+})
+
 test('appends CSV word sets to a legacy book and continues into the next set', async ({ page }) => {
   const csv = (name: string, words: string[]) => ({
     name: `${name}.csv`,

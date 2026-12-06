@@ -31,12 +31,13 @@ type PetProgress = {
 type Pet = { id: 'cat'; lastFood?: FoodId; progress?: PetProgress }
 type GlobalPet = Pet & { progress: PetProgress }
 type PracticedWords = Record<PracticeMode, string[]>
+type BookPractice = { bookId: string; words: PracticedWords }
 type PracticeDay = {
   day: string
   fed: number
   completed: boolean
   practiced: PracticedWords
-  dailyPractice?: { words: PracticedWords; incomplete: boolean }
+  dailyPractice?: { words: PracticedWords; incomplete: boolean; byBook?: BookPractice[] }
   reward?: LegacyMeal
   activeMealId?: string
   earnedCoins?: number
@@ -217,6 +218,43 @@ function mergePractice(entries: PracticedWords[]): PracticedWords {
   }
 }
 
+async function activeBookPractice(progress: PracticeDay): Promise<BookPractice[]> {
+  const daily = retainDailyPractice(progress)
+  if (daily.byBook) return daily.byBook
+
+  const remaining = { reading: new Set(daily.words.reading), dictation: new Set(daily.words.dictation) }
+  if (!remaining.reading.size && !remaining.dictation.size) return (daily.byBook = [])
+
+  // Earlier versions kept one daily list without recording which book supplied each word.
+  const byBook = new Map<string, PracticedWords>()
+  const legacyBooks = await db.bookDays.filter(({ day }) => day === progress.day).toArray()
+  for (const { bookId, today, practiced } of legacyBooks) {
+    const recorded = today ?? practiced
+    const words = {
+      reading: recorded.reading.filter((word) => daily.words.reading.includes(word)),
+      dictation: recorded.dictation.filter((word) => daily.words.dictation.includes(word)),
+    }
+    byBook.set(bookId, words)
+    words.reading.forEach((word) => remaining.reading.delete(word))
+    words.dictation.forEach((word) => remaining.dictation.delete(word))
+  }
+
+  // Preserve possible matches across books, and drop entries orphaned by older resets.
+  if (remaining.reading.size || remaining.dictation.size) {
+    await db.words.each(({ bookId, word, read, dictated }) => {
+      const reading = read !== false && remaining.reading.has(word)
+      const dictation = dictated && remaining.dictation.has(word)
+      if (!reading && !dictation) return
+      const words = byBook.get(bookId) ?? emptyPractice()
+      if (reading) words.reading.push(word)
+      if (dictation) words.dictation.push(word)
+      byBook.set(bookId, words)
+    })
+  }
+
+  return (daily.byBook = Array.from(byBook, ([bookId, words]) => ({ bookId, words })))
+}
+
 async function loadGlobalPet(day: string): Promise<{ pet: GlobalPet; migratedHistory?: PracticeDay[] }> {
   const stored = await db.pet.get('cat')
   if (stored?.progress) return { pet: { ...stored, progress: stored.progress } }
@@ -251,7 +289,7 @@ async function loadGlobalPet(day: string): Promise<{ pet: GlobalPet; migratedHis
       completed: previous.completed || fed > 0 || pending.length > 0,
       activeMealId: pending[pending.length - 1]?.id,
       earnedCoins: fed + pending.length,
-      dailyPractice: { words, incomplete: false },
+      dailyPractice: { ...previous.dailyPractice, words, incomplete: false },
       practiced: date === day ? mergePractice(round) : previous.practiced,
     })
   }
@@ -304,6 +342,12 @@ export async function resetBookAndDailyPractice(bookId: string) {
   const day = localDay()
   await db.transaction('rw', [db.words, db.days, db.bookDays, db.pet], async () => {
     await getGlobalPetForUpdate(day)
+    const progress = await db.days.get(day)
+    if (progress) {
+      const entries = await activeBookPractice(progress)
+      retainDailyPractice(progress).byBook = entries.filter((entry) => entry.bookId !== bookId)
+      await db.days.put(progress)
+    }
     await db.words.where('bookId').equals(bookId).delete()
     await db.bookDays.where('bookId').equals(bookId).delete()
     await Dexie.waitFor(() => resetBookPracticeRecords(bookId, day))
@@ -332,11 +376,11 @@ function hasZeroGoals(plan?: GoalSettings) {
 }
 
 export async function readDailyPlan(day: string) {
-  return db.transaction('r', [db.goals, db.days, db.bookDays, db.pet], async () => {
+  return db.transaction('r', [db.goals, db.days, db.bookDays, db.words, db.pet], async () => {
     const [saved, { pet, migratedHistory }] = await Promise.all([db.goals.get('active'), loadGlobalPet(day)])
     const history = migratedHistory ?? (await db.days.toArray())
     const progress = history.find((entry) => entry.day === day)
-    const today = progress?.dailyPractice?.words ?? progress?.practiced
+    const today = progress ? mergePractice((await activeBookPractice(progress)).map(({ words }) => words)) : emptyPractice()
     const plan = saved && goalSettings(saved)
     const reward = pet.progress.meals[0]
     return {
@@ -344,8 +388,8 @@ export async function readDailyPlan(day: string) {
       plan,
       reward,
       canFeed: Boolean(reward) || hasZeroGoals(plan),
-      todayReadCount: today?.reading.length ?? 0,
-      todayWrittenCount: today?.dictation.length ?? 0,
+      todayReadCount: today.reading.length,
+      todayWrittenCount: today.dictation.length,
       ...getPracticeHistory(history),
       gardenDays: history.filter((entry) => entry.completed).length,
       petWeight: pet.progress.weight,
@@ -445,14 +489,25 @@ export async function recordDailyWord(name: string, bookId: string, mode?: Pract
 
     const pet = await getGlobalPetForUpdate(day)
     const dayProgress = (await db.days.get(day)) ?? newDay(day)
-    const today = retainDailyPractice(dayProgress).words[mode]
+    const daily = retainDailyPractice(dayProgress)
+    const needsBookAttribution = !daily.byBook
+    const entries = await activeBookPractice(dayProgress)
+    let book = entries.find((entry) => entry.bookId === bookId)
+    if (!book) {
+      book = { bookId, words: emptyPractice() }
+      entries.push(book)
+    }
+    const newForBook = !book.words[mode].includes(key)
+    if (newForBook) book.words[mode].push(key)
+
+    const today = daily.words[mode]
     const newForDay = !today.includes(key)
     const newForRound = !dayProgress.activeMealId && !dayProgress.practiced[mode].includes(key)
     if (newForDay) today.push(key)
     if (newForRound) dayProgress.practiced[mode].push(key)
     const unlocked = newForRound && plan && unlockMeal(dayProgress, goalSettings(plan), pet)
     if (unlocked) await db.pet.put(pet)
-    if (newForDay || newForRound) await db.days.put(dayProgress)
+    if (needsBookAttribution || newForBook || newForDay || newForRound) await db.days.put(dayProgress)
   })
 }
 

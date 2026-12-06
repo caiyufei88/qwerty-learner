@@ -92,6 +92,7 @@ export default function ImportWordsPage() {
   const { mutate } = useSWRConfig()
   const [selectedSource, setSource] = useState<'paste' | 'csv' | 'workbuddy'>(legacyWorkBuddy ? 'workbuddy' : 'csv')
   const source = !legacyWorkBuddy && selectedSource === 'workbuddy' ? 'csv' : selectedSource
+  const creatingFromPaste = source === 'paste' && !targetBookId
   const [pastedText, setPastedText] = useState('')
   const [drafts, setDrafts] = useState<DraftSet[]>([{ id: manualSetId, name: '', rows: [] }])
   const [activeSetId, setActiveSetId] = useState(manualSetId)
@@ -100,6 +101,8 @@ export default function ImportWordsPage() {
   const [isSaving, setIsSaving] = useState(false)
   const [isReadingText, setIsReadingText] = useState(false)
   const [message, setMessage] = useState('')
+  const [bookNameError, setBookNameError] = useState(false)
+  const bookNameInput = useRef<HTMLInputElement>(null)
   const csvPicker = useRef<HTMLInputElement>(null)
   const received = useRef(new Set<string>())
 
@@ -129,6 +132,7 @@ export default function ImportWordsPage() {
   const readyToSave = !busy && saveableDrafts.length > 0 && !invalidRows
   const hasNames = saveableDrafts.every((draft) => draft.id === manualSetId || Boolean(draft.name.trim()))
   const canSave = readyToSave && hasNames && Boolean(targetBookId ? existingBook : bookName.trim())
+  const showBookNameError = creatingFromPaste && bookNameError && !bookName.trim()
 
   const processIncoming = useCallback((fresh: IncomingWordSet[]) => {
     void listLocalWordBooks()
@@ -295,6 +299,17 @@ export default function ImportWordsPage() {
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (creatingFromPaste) {
+      if (!bookName.trim()) {
+        setBookNameError(true)
+        bookNameInput.current?.focus()
+        return
+      }
+      if (!busy && !invalidRows && !saveableDrafts.length) {
+        setMessage('请先预览词单或添加词条，再保存。')
+        return
+      }
+    }
     if (!canSave) return
     setIsSaving(true)
     setMessage('')
@@ -495,7 +510,7 @@ export default function ImportWordsPage() {
             )}
           </section>
 
-          <form className={`${panel} overflow-hidden`} onSubmit={handleSave} aria-labelledby="import-review">
+          <form className={`${panel} overflow-hidden`} onSubmit={handleSave} noValidate={creatingFromPaste} aria-labelledby="import-review">
             <div className="border-b border-slate-200 px-4 pb-4 pt-5 dark:border-slate-700 sm:px-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 id="import-review" className="text-lg font-semibold">
@@ -511,15 +526,26 @@ export default function ImportWordsPage() {
               <label className="block text-sm font-medium">
                 词书名称
                 <input
-                  className={`${field} mt-1.5`}
+                  ref={bookNameInput}
+                  className={`${field} mt-1.5 aria-[invalid=true]:border-rose-500`}
+                  aria-invalid={showBookNameError || undefined}
+                  aria-describedby={showBookNameError ? 'book-name-error' : undefined}
                   value={bookName}
-                  onChange={(event) => setBookName(event.target.value)}
+                  onChange={(event) => {
+                    setBookName(event.target.value)
+                    if (event.target.value.trim()) setBookNameError(false)
+                  }}
                   maxLength={maxLocalWordBookNameLength}
                   placeholder="例如：英语阅读"
                   disabled={isSaving}
                   required
                 />
               </label>
+              {showBookNameError && (
+                <p id="book-name-error" role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">
+                  词书名称为空，请填写词书名称再保存。
+                </p>
+              )}
               {visibleDrafts.length > 1 && (
                 <label className="mt-3 block text-sm font-medium">
                   待核对的词单
@@ -629,7 +655,11 @@ export default function ImportWordsPage() {
                   {message || '请打开待修正的词单，修改标红的英文或删除这些行。'}
                 </p>
               )}
-              {readyToSave && !canSave && <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">请填写词书和词单名称后保存。</p>}
+              {readyToSave && (creatingFromPaste ? !hasNames : !canSave) && (
+                <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
+                  {creatingFromPaste ? '请填写词单名称后保存。' : '请填写词书和词单名称后保存。'}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
@@ -640,7 +670,7 @@ export default function ImportWordsPage() {
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   添加一行
                 </button>
-                <button type="submit" className={primary} disabled={!canSave}>
+                <button type="submit" className={primary} disabled={!creatingFromPaste && !canSave}>
                   {isSaving ? '正在保存…' : '创建词书并保存'}
                 </button>
               </div>
